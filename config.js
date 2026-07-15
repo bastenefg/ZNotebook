@@ -1,4 +1,6 @@
 window.DEFINITELY_NOT_NOTION_CONFIG = {
   googleClientId: "YOUR_GOOGLE_WEB_CLIENT_ID",
   googleDriveFolderId: "YOUR_DRIVE_FOLDER_ID",
+  googleApiKey: "YOUR_GOOGLE_API_KEY",
+  googleAppId: "YOUR_GOOGLE_PROJECT_NUMBER",
 };
