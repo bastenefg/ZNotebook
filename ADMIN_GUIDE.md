@@ -1,4 +1,4 @@
-# Definitely not Notion Admin Guide
+# ZNotebook Admin Guide
 
 This guide is for operating the hosted ZNotebook app. Keep private values such as client secrets and refresh tokens out of GitHub, chat, screenshots, and shared docs.
 
