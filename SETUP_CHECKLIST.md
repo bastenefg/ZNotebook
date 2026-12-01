@@ -11,26 +11,26 @@ Use this checklist for the hosted shared lab notebook when Shared drives are not
 
 ## 2. Google Cloud
 
-- Use project `YOUR_PROJECT_ID`.
+- Select the Google Cloud project for your deployment.
 - Enable Cloud Run, Cloud Build, Artifact Registry, Drive API, and IAM APIs.
-- Keep the Cloud Run service account:
+- Use the Cloud Run runtime service account for this deployment.
 
 ```text
-notebook-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com
+YOUR_BACKEND_SERVICE_ACCOUNT
 ```
 
 ## 3. User sign-in OAuth
 
-- Use this web OAuth Client ID for browser sign-in:
+- Use the public web OAuth client ID from your Google Cloud project.
 
 ```text
-YOUR_GOOGLE_WEB_CLIENT_ID
+YOUR_PUBLIC_GOOGLE_CLIENT_ID
 ```
 
 - Authorized JavaScript origins:
 
 ```text
-https://bastenefg.github.io
+https://YOUR_GITHUB_USERNAME.github.io
 http://localhost:8000
 http://localhost:5173
 ```
@@ -61,16 +61,16 @@ npm run create-drive-refresh-token
 
 ## 5. Backend deploy
 
-Deploy `backend/` to Cloud Run with the storage-owner OAuth values:
+Deploy `backend/` to Cloud Run. Supply your deployment values privately, including the current authorized email list.
 
 ```powershell
-gcloud run deploy znotebook-api `
+gcloud run deploy YOUR_SERVICE_NAME `
   --source ./backend `
   --project YOUR_PROJECT_ID `
-  --region us-central1 `
-  --service-account notebook-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com `
+  --region YOUR_REGION `
+  --service-account YOUR_BACKEND_SERVICE_ACCOUNT `
   --allow-unauthenticated `
-  --set-env-vars "^~^GOOGLE_CLIENT_ID=YOUR_GOOGLE_WEB_CLIENT_ID~DRIVE_FOLDER_ID=YOUR_DRIVE_FOLDER_ID~ALLOWED_EMAILS=notebook-user-2@example.org,notebook-user-1@example.org,notebook-user-4@example.org,notebook-user-3@example.org~CORS_ORIGIN=https://bastenefg.github.io~DRIVE_OWNER_CLIENT_ID=PASTE_DRIVE_OWNER_CLIENT_ID~DRIVE_OWNER_CLIENT_SECRET=PASTE_DRIVE_OWNER_CLIENT_SECRET~DRIVE_OWNER_REFRESH_TOKEN=PASTE_REFRESH_TOKEN"
+  --update-env-vars "^~^GOOGLE_CLIENT_ID=YOUR_PUBLIC_GOOGLE_CLIENT_ID~DRIVE_FOLDER_ID=YOUR_DRIVE_FOLDER_ID~ALLOWED_EMAILS=editor@example.org,reviewer@example.org~CORS_ORIGIN=https://YOUR_GITHUB_USERNAME.github.io~DRIVE_OWNER_CLIENT_ID=PASTE_DRIVE_OWNER_CLIENT_ID~DRIVE_OWNER_CLIENT_SECRET=PASTE_DRIVE_OWNER_CLIENT_SECRET~DRIVE_OWNER_REFRESH_TOKEN=PASTE_REFRESH_TOKEN"
 ```
 
 ## 6. Frontend config
@@ -79,8 +79,8 @@ gcloud run deploy znotebook-api `
 
 ```js
 window.DEFINITELY_NOT_NOTION_CONFIG = {
-  googleClientId: "YOUR_GOOGLE_WEB_CLIENT_ID",
-  backendUrl: "https://notebook-backend.example.invalid",
+  googleClientId: "YOUR_PUBLIC_GOOGLE_CLIENT_ID",
+  backendUrl: "YOUR_CLOUD_RUN_BACKEND_URL",
 };
 ```
 

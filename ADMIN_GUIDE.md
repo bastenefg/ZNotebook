@@ -2,21 +2,13 @@
 
 This guide is for operating the hosted ZNotebook app. Keep private values such as client secrets and refresh tokens out of GitHub, chat, screenshots, and shared docs.
 
-## Current Deployment
+## Find Your Deployment
 
-Frontend:
+Find the frontend URL in the repository under `Settings` → `Pages`.
 
-```text
-https://bastenefg.github.io/ZNotebook/
-```
+Find the backend URL on the Cloud Run service details page.
 
-Backend:
-
-```text
-YOUR_CLOUD_RUN_BACKEND_URL
-```
-
-The exact Google Cloud project, Cloud Run service account, Drive folder ID, current allowlist, Drive owner client secret, and Drive owner refresh token should be treated as private operational details. Find them in Google Cloud Console, not in the public repository.
+The Google Cloud project, Cloud Run service account, Drive folder ID, current allowlist, Drive owner client secret, and Drive owner refresh token should be treated as private operational details. Find them in Google Cloud Console, not in the public repository.
 
 Useful places to look:
 
@@ -59,7 +51,7 @@ The simplest method is the Google Cloud Console:
 1. Open Google Cloud Console.
 2. Go to `Cloud Run`.
 3. Select the Google Cloud project that hosts the notebook backend.
-4. Open service `znotebook-api`.
+4. Open the notebook backend service.
 5. Click `Edit & deploy new revision`.
 6. Open `Variables & Secrets`.
 7. Edit `ALLOWED_EMAILS`.
@@ -75,17 +67,17 @@ person1@example.com,person2@example.com,newperson@example.com
 You can also update the allowlist with `gcloud`:
 
 ```powershell
-gcloud run services update znotebook-api --project YOUR_PROJECT_ID --region YOUR_REGION --update-env-vars '^~^ALLOWED_EMAILS=person1@example.com,person2@example.com,newperson@example.com'
+gcloud run services update YOUR_SERVICE_NAME --project YOUR_PROJECT_ID --region YOUR_REGION --update-env-vars '^~^ALLOWED_EMAILS=person1@example.com,person2@example.com,newperson@example.com'
 ```
 
 After updating access, ask the user to refresh the app and click `Connect Drive` again.
 
 ## Optional Domain Access
 
-The backend also supports `ALLOWED_DOMAIN`. For example, setting this allows every verified `@example.edu` Google account:
+The backend also supports `ALLOWED_DOMAIN`. This example allows verified Google accounts from the domain `example.org`.
 
 ```text
-ALLOWED_DOMAIN=example.edu
+ALLOWED_DOMAIN=example.org
 ```
 
 Only use this if the whole domain should have access. For tighter control, keep using `ALLOWED_EMAILS`.
@@ -126,7 +118,7 @@ Open the printed URL, sign in as the storage-owner Google account, approve Drive
 Update Cloud Run with the new refresh token:
 
 ```powershell
-gcloud run services update znotebook-api --project YOUR_PROJECT_ID --region YOUR_REGION --update-env-vars "DRIVE_OWNER_REFRESH_TOKEN=PASTE_NEW_REFRESH_TOKEN"
+gcloud run services update YOUR_SERVICE_NAME --project YOUR_PROJECT_ID --region YOUR_REGION --update-env-vars "DRIVE_OWNER_REFRESH_TOKEN=PASTE_NEW_REFRESH_TOKEN"
 ```
 
 Then check `/health` and test image upload.
@@ -136,7 +128,7 @@ Then check `/health` and test image upload.
 Use this when backend code changes or when you need to recreate the service configuration. Replace the secret placeholders locally before running the command.
 
 ```powershell
-gcloud run deploy znotebook-api --source ./backend --project YOUR_PROJECT_ID --region YOUR_REGION --service-account YOUR_BACKEND_SERVICE_ACCOUNT --allow-unauthenticated --set-env-vars "^~^GOOGLE_CLIENT_ID=YOUR_PUBLIC_GOOGLE_CLIENT_ID~DRIVE_FOLDER_ID=YOUR_DRIVE_FOLDER_ID~ALLOWED_EMAILS=person1@example.com,person2@example.com~CORS_ORIGIN=https://bastenefg.github.io~DRIVE_OWNER_CLIENT_ID=PASTE_DRIVE_OWNER_CLIENT_ID~DRIVE_OWNER_CLIENT_SECRET=PASTE_DRIVE_OWNER_CLIENT_SECRET~DRIVE_OWNER_REFRESH_TOKEN=PASTE_REFRESH_TOKEN"
+gcloud run deploy YOUR_SERVICE_NAME --source ./backend --project YOUR_PROJECT_ID --region YOUR_REGION --service-account YOUR_BACKEND_SERVICE_ACCOUNT --allow-unauthenticated --update-env-vars "^~^GOOGLE_CLIENT_ID=YOUR_PUBLIC_GOOGLE_CLIENT_ID~DRIVE_FOLDER_ID=YOUR_DRIVE_FOLDER_ID~ALLOWED_EMAILS=person1@example.com,person2@example.com~CORS_ORIGIN=https://YOUR_GITHUB_USERNAME.github.io~DRIVE_OWNER_CLIENT_ID=PASTE_DRIVE_OWNER_CLIENT_ID~DRIVE_OWNER_CLIENT_SECRET=PASTE_DRIVE_OWNER_CLIENT_SECRET~DRIVE_OWNER_REFRESH_TOKEN=PASTE_REFRESH_TOKEN"
 ```
 
 `--allow-unauthenticated` is expected. Cloud Run must be reachable from the browser, but the backend rejects requests without a valid Google sign-in token from an allowed user.
@@ -167,7 +159,7 @@ window.DEFINITELY_NOT_NOTION_CONFIG = {
 4. Update Cloud Run:
 
 ```powershell
-gcloud run services update znotebook-api --project YOUR_PROJECT_ID --region YOUR_REGION --update-env-vars "DRIVE_FOLDER_ID=PASTE_NEW_FOLDER_ID"
+gcloud run services update YOUR_SERVICE_NAME --project YOUR_PROJECT_ID --region YOUR_REGION --update-env-vars "DRIVE_FOLDER_ID=PASTE_NEW_FOLDER_ID"
 ```
 
 5. Test by creating a record and uploading a small image.
@@ -200,7 +192,7 @@ The frontend refuses record uploads when `/workspace` does not advertise protoco
 
 Do not roll back to the old unconditional-write backend while editors are active. Pause writes and drain requests before any rollback; preserve the registry, pending browser drafts and all existing Drive files. Validation should use isolated test records, never overwrite a real experiment as a smoke test.
 
-The November 3 sync correction upgrades the already protected backend from the preceding protected release; both versions enforce conditional writes, so that follow-up does not require the original unconditional-writer pause. Deploy the backend first with all existing settings and registry preserved, verify `/health` reports `recordRevisionFormat:3`, then publish the frontend. Have users reload without clearing browser data. No records are migrated. Numeric Drive versions can advance without a content change, so the corrected baseline uses the file ID, ETag and immutable content revision. Old pending drafts migrate only when their full legacy baseline is still confirmed; otherwise they remain preserved for review.
+The November 3 sync correction upgrades the backend that introduced conditional record writes; both versions enforce conditional writes, so that follow-up does not require the original unconditional-writer pause. Deploy the backend first with all existing settings and registry preserved, verify `/health` reports `recordRevisionFormat:3`, then publish the frontend. Have users reload without clearing browser data. No records are migrated. Numeric Drive versions can advance without a content change, so the corrected baseline uses the file ID, ETag and immutable content revision. Old pending drafts migrate only when their full legacy baseline is still confirmed; otherwise they remain preserved for review.
 
 ## Recovery and Deletion Policy
 
@@ -258,7 +250,7 @@ CORS error in the browser.
 Confirm `CORS_ORIGIN` is:
 
 ```text
-https://bastenefg.github.io
+https://YOUR_GITHUB_USERNAME.github.io
 ```
 
 Do not include `/ZNotebook/` in `CORS_ORIGIN`.

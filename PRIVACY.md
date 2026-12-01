@@ -1,6 +1,6 @@
 # Privacy
 
-ZNotebook is a static lab notebook app. It does not include a hosted application server, analytics service, or advertising tracker.
+ZNotebook runs in your browser. When you connect it to Google Drive, it uses a Cloud Run backend to store and retrieve notebook data. The app does not use analytics or advertising trackers.
 
 ## What the app stores
 

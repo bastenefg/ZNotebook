@@ -4,7 +4,8 @@ const STORE = "experiments";
 const TAXONOMY_KEY = "labbook-taxonomy-v1";
 const DRIVE_SETTINGS_KEY = "definitely-not-notion-drive-v1";
 const BACKEND_CREDENTIAL_KEY = "definitely-not-notion-backend-credential-v1";
-const TERMINATION_REMINDER_KEY = "ZNotebook-termination-reminders-dismissed-v1";
+const TERMINATION_REMINDER_KEY_SUFFIX = "-termination-reminders-dismissed-v1";
+const TERMINATION_REMINDER_KEY = `znotebook${TERMINATION_REMINDER_KEY_SUFFIX}`;
 const TERMINATION_REMINDER_WINDOW_DAYS = 2;
 const BACKEND_CONNECT_RETRY_DELAY_MS = 900;
 const BACKEND_CONNECT_TIMEOUT_MS = 45000;
@@ -1276,8 +1277,21 @@ function sectionRecords(section) {
 
 function loadDismissedTerminationReminders() {
   try {
-    const saved = JSON.parse(localStorage.getItem(TERMINATION_REMINDER_KEY) || "[]");
-    return new Set(Array.isArray(saved) ? saved.map(String) : []);
+    const current = localStorage.getItem(TERMINATION_REMINDER_KEY);
+    if (current !== null) {
+      const saved = JSON.parse(current);
+      return new Set(Array.isArray(saved) ? saved.map(String) : []);
+    }
+    // Older releases prefixed the same reminder list with their display brand.
+    const legacyKeys = Object.keys(localStorage).filter((key) => key.endsWith(TERMINATION_REMINDER_KEY_SUFFIX));
+    if (legacyKeys.length !== 1) return new Set();
+    const legacy = JSON.parse(localStorage.getItem(legacyKeys[0]));
+    if (!Array.isArray(legacy) || legacy.length > 200 || !legacy.every((entry) => {
+      if (typeof entry !== "string") return false;
+      const separator = entry.lastIndexOf(":");
+      return separator > 0 && calendarDayNumber(entry.slice(separator + 1)) !== null;
+    })) return new Set();
+    return new Set(legacy);
   } catch {
     return new Set();
   }
@@ -1393,7 +1407,7 @@ function renderShell(content) {
     <header class="topbar">
       <div class="brand-navigation">
         <a class="brand" href="#/" aria-label="${escapeHtml(term("appName"))} home">
-          <span class="brand-mark" aria-hidden="true">ZNotebook</span>
+          <span class="brand-mark" aria-hidden="true">Z</span>
           <span class="brand-text">
             <span class="brand-name">${escapeHtml(term("appName"))}</span>
             <span class="brand-subtitle">${escapeHtml(term("notebook"))}</span>
@@ -1685,11 +1699,11 @@ function updateSaveUi() {
 }
 
 function downloadRecoveryFile(records) {
-  const blob = new Blob([JSON.stringify({ app: "ZNotebook", version: 1, exportedAt: now(), taxonomy, records }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ app: DEFAULT_FIELD_LABELS.appName, version: 1, exportedAt: now(), taxonomy, records }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `ZNotebook-unsynced-records-${today()}.json`;
+  link.download = `znotebook-unsynced-records-${today()}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -2788,7 +2802,7 @@ function openNewSurgeryDialog(initialFiles = []) {
       ${surgeryAnimalFieldsMarkup({ surgeryDate: today() })}
       <div class="field-group">
         <label class="field-label" for="surgeryEndpointDays">Desired endpoint (days)</label>
-        <input id="surgeryEndpointDays" class="field" name="plannedEndpointDays" type="number" min="0" step="1" inputmode="numeric" placeholder="14" data-endpoint-days-input />
+        <input id="surgeryEndpointDays" class="field" name="plannedEndpointDays" type="number" min="0" step="1" inputmode="numeric" placeholder="Days" data-endpoint-days-input />
         <output class="planned-termination-preview" for="surgeryDate surgeryEndpointDays">
           <span>Planned termination</span>
           <strong data-planned-termination-value>Not set</strong>
@@ -3039,7 +3053,7 @@ async function renderSurgeryDetailPage(id) {
             !collected
               ? `<div class="field-group">
                   <label class="field-label" for="detailEndpointDays">Desired endpoint (days)</label>
-                  <input id="detailEndpointDays" class="field" name="plannedEndpointDays" type="number" min="0" step="1" inputmode="numeric" placeholder="14" ${
+                  <input id="detailEndpointDays" class="field" name="plannedEndpointDays" type="number" min="0" step="1" inputmode="numeric" placeholder="Days" ${
                     recordLocked ? "disabled" : ""
                   } value="${escapeHtml(activeSurgery.plannedEndpointDays ?? "")}" data-endpoint-days-input />
                   <output class="planned-termination-preview" for="detailSurgeryDate detailEndpointDays">
@@ -4704,7 +4718,7 @@ async function exportNotebookBackup() {
     failedLocalWrites.forEach(({ record }) => records.set(record.id, record));
 
     const backup = {
-      app: "ZNotebook",
+      app: DEFAULT_FIELD_LABELS.appName,
       version: 1,
       exportedAt: now(),
       taxonomy,
@@ -4714,7 +4728,7 @@ async function exportNotebookBackup() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `ZNotebook-notebook-backup-${today()}.json`;
+    link.download = `znotebook-backup-${today()}.json`;
     document.body.appendChild(link);
     link.click();
     link.remove();

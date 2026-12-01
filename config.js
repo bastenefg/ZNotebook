@@ -1,4 +1,4 @@
 window.DEFINITELY_NOT_NOTION_CONFIG = {
-  googleClientId: "YOUR_GOOGLE_WEB_CLIENT_ID",
-  backendUrl: "https://notebook-backend.example.invalid",
+  googleClientId: "417347365496-bemjg51elajma1jevfjsjl1gccbmp9ge.apps.googleusercontent.com",
+  backendUrl: "https://znotebook-api-417347365496.us-central1.run.app",
 };

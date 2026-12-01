@@ -4,3 +4,35 @@ out/
 dist/
 *.log
 .env*
+
+# Browser exports, recovery downloads, and full-backup archives
+*-backup-[0-9]*.json
+*-unsynced-records-[0-9]*.json
+surgeries-active-*.csv
+surgeries-collected-*.csv
+*-full-backup-*.zip
+*-full-backup-*.zip.part*
+*-backup-[0-9]*/
+backup-transfer-manifest.json
+external-media-status.json
+BACKUP-README.txt
+RESTORE-TEST-RESULTS.txt
+
+# Private notebook data copied or extracted into the checkout
+/backup/
+/backups/
+/exports/
+/recovery/
+/snapshot/
+/manifest.json
+/verification-report.json
+/objects/
+/records/
+/assets/
+*-not-notion.config.json
+notebook-record-id-registry-*.json
+
+# Local copies of Google credentials
+credentials.json
+client_secret*.json
+service-account*.json

@@ -52,26 +52,26 @@ gcloud config set project YOUR_PROJECT_ID
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com drive.googleapis.com iam.googleapis.com
 ```
 
-The Cloud Run runtime service account can stay as:
+Use the runtime service account configured for your Cloud Run service.
 
 ```text
-notebook-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com
+YOUR_BACKEND_SERVICE_ACCOUNT
 ```
 
 It does not need Drive folder access when the storage-owner OAuth variables are configured.
 
 ## Frontend Sign-In OAuth
 
-Use the existing Google OAuth Client ID for user sign-in:
+Use the public web OAuth client ID from your Google Cloud project.
 
 ```text
-YOUR_GOOGLE_WEB_CLIENT_ID
+YOUR_PUBLIC_GOOGLE_CLIENT_ID
 ```
 
 Authorized JavaScript origins:
 
 ```text
-https://bastenefg.github.io
+https://YOUR_GITHUB_USERNAME.github.io
 http://localhost:8000
 http://localhost:5173
 ```
@@ -110,16 +110,16 @@ Open the printed URL, sign in as the storage-owner Google account, approve Drive
 
 ## Deploy Backend
 
-From the repository root, redeploy Cloud Run with the storage-owner OAuth values:
+Run the deploy command from the repository root. Supply your deployment values privately, including the current authorized email list.
 
 ```powershell
-gcloud run deploy znotebook-api `
+gcloud run deploy YOUR_SERVICE_NAME `
   --source ./backend `
   --project YOUR_PROJECT_ID `
-  --region us-central1 `
-  --service-account notebook-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com `
+  --region YOUR_REGION `
+  --service-account YOUR_BACKEND_SERVICE_ACCOUNT `
   --allow-unauthenticated `
-  --set-env-vars "^~^GOOGLE_CLIENT_ID=YOUR_GOOGLE_WEB_CLIENT_ID~DRIVE_FOLDER_ID=YOUR_DRIVE_FOLDER_ID~ALLOWED_EMAILS=notebook-user-2@example.org,notebook-user-1@example.org,notebook-user-4@example.org,notebook-user-3@example.org~CORS_ORIGIN=https://bastenefg.github.io~DRIVE_OWNER_CLIENT_ID=PASTE_DRIVE_OWNER_CLIENT_ID~DRIVE_OWNER_CLIENT_SECRET=PASTE_DRIVE_OWNER_CLIENT_SECRET~DRIVE_OWNER_REFRESH_TOKEN=PASTE_REFRESH_TOKEN"
+  --update-env-vars "^~^GOOGLE_CLIENT_ID=YOUR_PUBLIC_GOOGLE_CLIENT_ID~DRIVE_FOLDER_ID=YOUR_DRIVE_FOLDER_ID~ALLOWED_EMAILS=editor@example.org,reviewer@example.org~CORS_ORIGIN=https://YOUR_GITHUB_USERNAME.github.io~DRIVE_OWNER_CLIENT_ID=PASTE_DRIVE_OWNER_CLIENT_ID~DRIVE_OWNER_CLIENT_SECRET=PASTE_DRIVE_OWNER_CLIENT_SECRET~DRIVE_OWNER_REFRESH_TOKEN=PASTE_REFRESH_TOKEN"
 ```
 
 `--allow-unauthenticated` is expected. Browsers must be able to reach the service, but the backend rejects requests unless they include a valid Google ID token from an allowed user.
@@ -127,7 +127,7 @@ gcloud run deploy znotebook-api `
 Check health:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing https://notebook-backend.example.invalid/health
+Invoke-WebRequest -UseBasicParsing YOUR_CLOUD_RUN_BACKEND_URL/health
 ```
 
 The response should include:
@@ -142,14 +142,14 @@ The response should include:
 
 ```js
 window.DEFINITELY_NOT_NOTION_CONFIG = {
-  googleClientId: "YOUR_GOOGLE_WEB_CLIENT_ID",
-  backendUrl: "https://notebook-backend.example.invalid",
+  googleClientId: "YOUR_PUBLIC_GOOGLE_CLIENT_ID",
+  backendUrl: "YOUR_CLOUD_RUN_BACKEND_URL",
 };
 ```
 
 ## Test
 
-1. Open `https://bastenefg.github.io/ZNotebook/`.
+1. Open `https://YOUR_GITHUB_USERNAME.github.io/ZNotebook/`.
 2. Click `Connect Drive`.
 3. Sign in with one allowed Google account.
 4. Confirm records load.

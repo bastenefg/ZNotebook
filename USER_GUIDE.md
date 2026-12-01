@@ -176,7 +176,7 @@ If you cannot sign in, make sure you are using the exact Google account the admi
 
 If the app asks you to reconnect, click `Connect Drive` again.
 
-If connecting shows a message that the notebook storage service cannot be reached, reload the notebook and retry once. If it continues, open `https://notebook-backend.example.invalid/health` in the same browser. A healthy service displays a short JSON response containing `"ok":true`. If that page does not open, temporarily disable a VPN or content blocker, or try another browser or network, then tell the notebook admin.
+If connecting shows a message that the notebook storage service cannot be reached, reload the notebook and retry once. If the error persists, ask the notebook admin for the backend health URL and open it in the same browser. A healthy service displays a short JSON response containing `"ok":true`. If that page does not open, temporarily disable a VPN or content blocker, or try another browser or network, then tell the notebook admin.
 
 If a record or image seems missing, click `Sync` and refresh the page.
 

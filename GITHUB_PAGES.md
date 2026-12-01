@@ -8,27 +8,27 @@ Record deletion is soft. The app hides deleted records by default, but the recor
 
 ## 1. Create the repository
 
-The repository for this app is:
+Create a repository named `ZNotebook` under your GitHub account. Replace `YOUR_GITHUB_USERNAME` in the examples with its owner.
 
 ```text
-https://github.com/bastenefg/ZNotebook
+https://github.com/YOUR_GITHUB_USERNAME/ZNotebook
 ```
 
-It is public so GitHub Pages can serve the app shell.
+Choose the repository visibility supported by your GitHub Pages plan.
 
 ## 2. Push the local app
 
 From this folder, add your GitHub repository as `origin`:
 
 ```powershell
-git remote add origin https://github.com/bastenefg/ZNotebook.git
+git remote add origin https://github.com/YOUR_GITHUB_USERNAME/ZNotebook.git
 git push -u origin main
 ```
 
 If `origin` already exists, replace it:
 
 ```powershell
-git remote set-url origin https://github.com/bastenefg/ZNotebook.git
+git remote set-url origin https://github.com/YOUR_GITHUB_USERNAME/ZNotebook.git
 git push -u origin main
 ```
 
@@ -45,13 +45,13 @@ In GitHub:
 The app URL will usually be:
 
 ```text
-https://bastenefg.github.io/ZNotebook/
+https://YOUR_GITHUB_USERNAME.github.io/ZNotebook/
 ```
 
 If you create a user site repository named `YOUR_GITHUB_USERNAME.github.io`, the URL will be:
 
 ```text
-https://bastenefg.github.io/
+https://YOUR_GITHUB_USERNAME.github.io/
 ```
 
 ## 4. Update Google OAuth
@@ -61,7 +61,7 @@ In your Google OAuth Client, add the GitHub Pages origin under `Authorized JavaS
 For a project site, use only the origin:
 
 ```text
-https://bastenefg.github.io
+https://YOUR_GITHUB_USERNAME.github.io
 ```
 
 Do not include the repository path in the authorized origin.
@@ -69,7 +69,7 @@ Do not include the repository path in the authorized origin.
 Use the hosted privacy page as the privacy policy URL if Google asks:
 
 ```text
-https://bastenefg.github.io/ZNotebook/privacy.html
+https://YOUR_GITHUB_USERNAME.github.io/ZNotebook/privacy.html
 ```
 
 ## 5. Test
