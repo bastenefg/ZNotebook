@@ -35,7 +35,7 @@ async function fixture(browser, { noLocks = false, pending = [], automatic = fal
       const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (name === "blank.html") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Isolated setup</title>" });
       if (name === "config.js") return route.fulfill({ contentType: "application/javascript", body: `window.DEFINITELY_NOT_NOTION_CONFIG = ${JSON.stringify({ googleClientId: "synthetic-client", backendUrl: backend })};` });
-      if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css"].includes(name)) {
+      if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css", "swiss-details.css"].includes(name)) {
         const body = fs.readFileSync(path.join(root, name), "utf8").replace(/<link rel="preconnect"[^>]*>/g, "");
         return route.fulfill({ body, contentType: name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : "text/html" });
       }
@@ -132,6 +132,9 @@ async function edit(page, value) {
       assert.equal(await other.locator("[data-editor-lease-feedback]").isVisible(), true);
       assert.equal(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "read-only controls fit a narrow phone screen");
       assert.equal(await other.locator("main").evaluate(element => element.inert), false, "cached navigation remains available");
+      // The owner's offline edits must stay offline even if the test takes longer than the auto-sync delay.
+      // Keep the secondary tab online to exercise its independent read-only guards.
+      await owner.evaluate(() => Object.defineProperty(navigator, "onLine", { value: false }));
       await edit(owner, "Owner's offline draft must survive another tab.");
       await owner.evaluate(async id => {
         const draft = (await NotebookPersistence.getDrafts(db, driveSettings.backendUrl)).find(item => item.recordId === id);

@@ -101,7 +101,7 @@ async function session(browser, { automatic = true, localOnly = false, seedV1, o
       const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (name === "blank.html") await route.fulfill({ body: "<!doctype html><title>Isolated database setup</title>", contentType: "text/html" });
       else if (name === "config.js") await route.fulfill({ contentType: "application/javascript", body: `window.DEFINITELY_NOT_NOTION_CONFIG = ${JSON.stringify(localOnly ? {} : { googleClientId: "test-client", backendUrl: backend })};` });
-      else if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css"].includes(name)) {
+      else if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css", "swiss-details.css"].includes(name)) {
         const body = fs.readFileSync(path.join(root, name), "utf8").replace(/<link rel="preconnect"[^>]*>/g, "");
         await route.fulfill({ body, contentType: name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : "text/html" });
       } else if (name === "favicon.ico") await route.fulfill({ status: 204 });

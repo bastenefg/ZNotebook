@@ -52,7 +52,7 @@ const NotebookIndex = (() => {
       if (!currentFilters.showDeleted && isDeletedRecord(record)) return false;
       if (!query) return true;
       if (!text.has(record)) {
-        text.set(record, [record.title, record.summary, record.project, record.startDate,
+        text.set(record, [record.id, record.title, record.summary, record.project, record.startDate,
           preview(record), taxonomyLabel("statuses", record.status), taxonomyLabel("outcomes", record.outcome),
           ...(record.labels || []), ...Object.values(record.customFields || {})].join(" ").toLowerCase());
       }

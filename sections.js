@@ -5,126 +5,96 @@ function renderListPage() {
 }
 
 function renderSectionTable(section, rows = sectionRecords(section), total = rows.length) {
-  const recordCount = `${total} ${total === 1 ? "record" : "records"}`;
   const deleted = isDeletedSection(section);
+  const id = escapeHtml(section.id);
+  const name = escapeHtml(section.name);
   return `
     <section class="section-block ${deleted ? "deleted-section" : ""}">
       <div class="section-heading">
-        <div class="section-title-group">
-          <div class="section-title-row">
-            <h2>${escapeHtml(section.name)}</h2>
-            ${deleted ? `<span class="deleted-badge">Deleted</span>` : ""}
-            ${
-              deleted
-                ? ""
-                : `<div class="section-title-tools" aria-label="Section actions">
-                    <button class="icon-btn compact" type="button" title="Rename section" aria-label="Rename ${escapeHtml(
-                      section.name,
-                    )}" data-action="rename-section" data-section-id="${escapeHtml(section.id)}">${ICONS.pencil}</button>
-                    <button class="icon-btn compact danger-ghost" type="button" title="Delete section" aria-label="Delete ${escapeHtml(
-                      section.name,
-                    )}" data-action="delete-section" data-section-id="${escapeHtml(section.id)}">${ICONS.trash}</button>
-                  </div>`
-            }
-          </div>
-          <span class="save-state">${recordCount}${
-            deleted ? ` · Deleted ${escapeHtml(formatDateTime(section.deletedAt))}` : ""
-          }</span>
+        <div class="section-title-row">
+          <h2>${name}</h2>
+          <span class="zn-total">${total} ${total === 1 ? "record" : "records"}</span>
+          ${deleted ? `<span class="deleted-badge">Deleted ${escapeHtml(formatDateTime(section.deletedAt))}</span>` : ""}
         </div>
         <div class="section-actions">
-          ${deleted ? "" : `<button class="btn ghost" type="button" data-action="manage-fields" data-section-id="${escapeHtml(section.id)}">${ICONS.settings} Fields</button>`}
-          ${
-            deleted
-              ? `<button class="btn primary" type="button" data-action="restore-section" data-section-id="${escapeHtml(
-                  section.id,
-                )}">${ICONS.restore} Restore section</button>`
-              : `<button class="btn ghost" type="button" data-action="add-column" data-section-id="${escapeHtml(
-                  section.id,
-                )}">${ICONS.add} Add column</button>
-                 <button class="btn primary" type="button" data-action="new-record" data-section-id="${escapeHtml(
-                   section.id,
-                 )}">${ICONS.add} New</button>`
-          }
+          ${deleted ? `<button class="btn primary" type="button" data-action="restore-section" data-section-id="${id}">${ICONS.restore} Restore section</button>`
+            : `<details class="zn-menu" name="notebook-tools">
+                <summary class="btn ghost" aria-label="Manage ${name}" title="Manage section"><span aria-hidden="true">•••</span></summary>
+                <div class="zn-menu-items">
+                  <button class="btn ghost" type="button" data-action="manage-fields" data-section-id="${id}">${ICONS.settings} Fields</button>
+                  <button class="btn ghost" type="button" data-action="add-column" data-section-id="${id}">${ICONS.add} Add column</button>
+                  <button class="btn ghost" type="button" data-action="rename-section" data-section-id="${id}">${ICONS.pencil} Rename section</button>
+                  <button class="btn ghost zn-delete" type="button" data-action="delete-section" data-section-id="${id}">${ICONS.trash} Delete section</button>
+                </div>
+              </details>
+              <button class="btn primary" type="button" data-action="new-record" data-section-id="${id}" aria-label="New record in ${name}">${ICONS.add} New</button>`}
         </div>
       </div>
-
-      <div class="panel experiments-table-wrap">
-        ${
-          rows.length
-            ? renderRecordsTable(section, rows)
-            : `<div class="empty compact-empty">
-                <div class="empty-icon">${ICONS.fileText}</div>
-                <div>
-                  <strong>${currentFilters.search ? "No matching records" : "No records yet"}</strong>
-                  <span>${currentFilters.search ? "Try a different search." : "Create the first record in this section."}</span>
-                </div>
-                ${
-                  currentFilters.search
-                    ? ""
-                    : deleted
-                      ? ""
-                      : `<button class="btn primary" type="button" data-action="new-record" data-section-id="${escapeHtml(
-                          section.id,
-                        )}">${ICONS.add} New</button>`
-                }
-              </div>`
-        }
+      <div class="experiments-table-wrap">
+        ${rows.length ? renderRecordsTable(section, rows)
+          : `<div class="zn-empty">${currentFilters.search ? "No matching records" : "No records yet"}</div>`}
       </div>
     </section>
   `;
 }
 
 function renderRecordsTable(section, rows) {
+  const columns = section.columns.filter(column => !column.hidden);
+  const showProject = rows.some(row => String(row.project ?? "").trim());
+  // On small screens keep the status (or update date) in view and let each row reveal the other fields.
+  const primary = columns.find(column => column.kind === "builtin" && column.field === "status");
+  const layout = { columns, primary, showProject };
   return `
-    <table class="experiments-table">
+    <table class="experiments-table" aria-label="${escapeHtml(section.name)}">
       <thead>
         <tr>
-          <th scope="col">${escapeHtml(section.name)}</th>
-          ${section.columns.filter(column => !column.hidden).map((column) => renderColumnHeader(section, column)).join("")}
-          <th scope="col">${escapeHtml(term("updated"))}</th>
+          <th scope="col" class="zn-id-heading">ID</th>
+          <th scope="col" class="zn-record">Record</th>
+          ${showProject ? '<th class="zn-extra" scope="col">Project</th>' : ""}
+          ${columns.map(column => renderColumnHeader(section, column, column === primary)).join("")}
+          <th class="${primary ? "zn-extra" : "zn-key"}" scope="col">${escapeHtml(term("updated"))}</th>
+          <th class="zn-reveal" scope="col"><span class="zn-sr">More fields</span></th>
         </tr>
       </thead>
       <tbody>
-        ${rows.map((experiment) => renderRecordRow(section, experiment)).join("")}
+        ${rows.map(record => renderRecordRow(record, layout)).join("")}
       </tbody>
     </table>
   `;
 }
 
-function renderColumnHeader(section, column) {
-  if (isDeletedSection(section)) return `<th scope="col">${escapeHtml(column.label)}</th>`;
-  return `<th class="managed-th" scope="col">
+function renderColumnHeader(section, column, primary) {
+  const style = primary ? "zn-key" : "zn-extra";
+  if (isDeletedSection(section)) return `<th class="${style}" scope="col">${escapeHtml(column.label)}</th>`;
+  return `<th class="managed-th ${style}" scope="col">
     <button type="button" class="zn-column" data-action="manage-fields" data-section-id="${escapeHtml(section.id)}"
       data-column-id="${escapeHtml(column.id)}" aria-label="Manage field ${escapeHtml(column.label)}">
       ${escapeHtml(column.label)} ${ICONS.chevron}
     </button></th>`;
 }
 
-function renderRecordRow(section, experiment) {
+function renderRecordRow(experiment, { columns, primary, showProject }) {
   const deleted = isDeletedRecord(experiment);
+  const id = escapeHtml(experiment.id);
+  const title = escapeHtml(experiment.title);
+  const note = deleted ? `Deleted ${formatDateTime(experiment.deletedAt)}`
+    : experiment.summary || NotebookIndex.preview(experiment).slice(0, 300);
+  const project = escapeHtml(experiment.project || "");
+  const expandable = columns.length || showProject || note;
   return `
-    <tr class="experiment-row ${deleted ? "deleted-record" : ""}" data-record-href="#/record/${escapeHtml(
-      experiment.id,
-    )}">
-      <td data-label="${escapeHtml(section.name)}">
-        <a class="row-link" href="#/record/${escapeHtml(experiment.id)}">${escapeHtml(
-          experiment.title,
-        )}</a>
-        ${NotebookNavigation.projectBadge(experiment)}
-        ${deleted ? `<span class="deleted-badge">Deleted</span>` : ""}
-        <span class="row-note">${escapeHtml(
-          deleted
-            ? `Deleted ${formatDateTime(experiment.deletedAt)}`
-            : experiment.summary || NotebookIndex.preview(experiment).slice(0, 300) || "No notes yet",
-        )}</span>
+    <tr class="experiment-row ${deleted ? "deleted-record" : ""}" data-record-href="#/record/${id}">
+      <td class="zn-id">${id}</td>
+      <td class="zn-record">
+        <a class="row-link" href="#/record/${id}">${title}</a>
+        ${deleted ? '<span class="deleted-badge">Deleted</span>' : ""}
+        ${note ? `<span class="row-note">${escapeHtml(note)}</span>` : ""}
       </td>
-      ${section.columns.filter(column => !column.hidden)
-        .map(
-          (column) =>
-            `<td data-label="${escapeHtml(column.label)}">${renderColumnValue(column, experiment)}</td>`,
-        )
-        .join("")}
-      <td data-label="${escapeHtml(term("updated"))}">${formatUpdated(experiment.updatedAt)}</td>
+      ${showProject ? `<td class="zn-extra zn-project-cell" data-label="Project">${project || "—"}</td>` : ""}
+      ${columns.map(column =>
+        `<td class="${column === primary ? "zn-key" : "zn-extra"}" data-label="${escapeHtml(column.label)}">${renderColumnValue(column, experiment)}</td>`
+      ).join("")}
+      <td class="zn-updated ${primary ? "zn-extra" : "zn-key"}" data-label="${escapeHtml(term("updated"))}">${formatUpdated(experiment.updatedAt)}</td>
+      <td class="zn-reveal">${expandable ? `<button type="button" class="icon-btn" data-row-fields aria-label="More fields for ${title}" aria-expanded="false">${ICONS.chevron}</button>` : ""}</td>
     </tr>
   `;
 }

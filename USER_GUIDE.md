@@ -20,7 +20,9 @@ Connecting opens the existing Drive notebook and retries pending edits made to t
 
 ## Main Notebook View
 
-Choose a section in the sidebar or the menu on your phone. All sections shows every visible table. Each count follows the active filters. Search and filters remain available in read-only tabs.
+Choose a section from the row below Search, or use the section menu on smaller screens. `All sections` shows every visible table. Each count follows the active filters. Search and filters remain available in read-only tabs.
+
+Open a record by selecting its title. On a phone, tap the arrow at the end of a row to check additional fields without leaving the list. The notebook follows your device's light or dark appearance.
 
 ## Projects and related records
 
@@ -40,7 +42,7 @@ Each row is one record. Depending on how the section was configured, columns can
 - Summary
 - Custom fields such as owner, project, batch, instrument, sample, or priority
 
-Use the search box to find records across visible sections. Use `Sync` to pull the newest version from Drive, especially when several people are editing around the same time.
+Search by title, note text, or part of the record ID shown in the first column. Choose `All sections` to search across sections. Use `Sync` to pull the newest version from Drive, especially when several people are editing around the same time.
 
 ## Surgery Cards and Collected Samples
 
@@ -132,7 +134,7 @@ Any authorized app user can currently update notebook structure, including addin
 
 ## Add or Change Sections
 
-Use `Add section` at the top of the notebook to create another table. For example, you could create:
+Open the gear beside `Dashboard` for notebook options. Choose `Edit labels` to rename built-in labels or `Add section` to create another table. Common section names include
 
 - Meeting notes
 - Protocols
@@ -142,9 +144,9 @@ Use `Add section` at the top of the notebook to create another table. For exampl
 
 When creating a section, choose its starting columns and add any extra columns needed for that table.
 
-Use the pencil icon beside a section title to rename it. Use the trash icon to remove a section from the active notebook. Removing a section hides the section and its records, but does not erase them from storage. Enable `Show deleted sections`, then click `Restore section` to recover it.
+Open the three-dot menu beside `New` for `Rename section` and `Delete section`. Deleting a section hides it and its records while retaining them in storage. To recover it, open the gear beside `Dashboard`, enable `Show deleted sections`, then choose `Restore section`.
 
-Use Add column for a new field. Choose Fields or a column heading to rename, move, show or hide fields. Showing a hidden field restores its original values. A new field has its own identity even if its name matches a previously retired column.
+In the same three-dot menu, choose `Add column` for a new field or `Fields` to rename, move, show or hide fields. You can also open field settings from a column heading. Showing a hidden field restores its original values. A new field has its own identity even if its name matches a previously retired column.
 
 ## Export a Record to PDF
 
@@ -158,7 +160,7 @@ Deleting a notebook record or surgery hides it from normal lists, but the data i
 
 To recover a deleted record:
 
-1. Enable `Show deleted records` for notebook records, or `Show deleted` in the relevant surgery view.
+1. Open the gear beside `Dashboard` and enable `Show deleted records` for notebook records, or choose `Show deleted` in the relevant surgery view.
 2. Open the deleted record.
 3. Click `Restore` or `Restore surgery`.
 

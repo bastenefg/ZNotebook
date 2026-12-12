@@ -274,6 +274,7 @@ const NotebookNavigation = (() => {
     app.querySelector("[data-section-picker]").innerHTML = optionList(
       options.map(item => ({ value: item.id, label: `${item.label} (${item.count})` })), selected);
     app.querySelector("[data-results-count]").textContent = `${current.label} · ${current.count} ${current.count === 1 ? "record" : "records"}`;
+    app.querySelector(".zn-options").classList.toggle("includes-deleted", currentFilters.showDeleted || currentFilters.showDeletedSections);
     app.querySelector("[data-notebook-results]").innerHTML = results.map(groupMarkup).join("") ||
       `<div class="panel empty"><strong>${filtering ? "No matching records" : "No active sections"}</strong>
         ${filtering ? '<button type="button" class="btn" data-navigation-section data-clear-filters>Clear filters</button>' : ""}
@@ -284,30 +285,28 @@ const NotebookNavigation = (() => {
   function renderNotebook() {
     if (reportOpen) return renderReport();
     renderShell(`<main class="page zn-notebook">
-      <section class="page-header">
-        <div><p class="eyebrow">${escapeHtml(term("notebook"))}</p><h1>Sections</h1></div>
-        <div class="page-actions">
-          <button class="btn ghost" type="button" data-action="edit-labels">${ICONS.settings} Edit labels</button>
-          <button class="btn" type="button" data-navigation-report>Dashboard</button>
-          <button class="btn primary" type="button" data-action="add-section">${ICONS.add} Add section</button>
-        </div>
-      </section>
-      <section class="filters" aria-label="Notebook search and filters">
+      <h1 class="zn-sr">${escapeHtml(term("notebook"))}</h1>
+      <section class="zn-toolbar" aria-label="Notebook search and filters">
         <div class="search-control">${ICONS.search}
-          <input class="field" type="search" aria-label="Search notebook" placeholder="Search notebook" value="${escapeHtml(currentFilters.search)}" data-filter="search" data-navigation-filter />
+          <input class="field" type="search" aria-label="Search notebook" placeholder="Search" value="${escapeHtml(currentFilters.search)}" data-filter="search" data-navigation-filter />
         </div>
         <select class="select zn-picker" aria-label="Choose a section" data-section-picker data-navigation-filter></select>
         ${projectFilter()}
-        <label class="filter-toggle"><input type="checkbox" data-navigation-filter data-filter="show-deleted" ${currentFilters.showDeleted ? "checked" : ""} />Show deleted records</label>
-        ${sections().some(isDeletedSection) ? `<label class="filter-toggle"><input type="checkbox" data-navigation-filter data-filter="show-deleted-sections" ${currentFilters.showDeletedSections ? "checked" : ""} />Show deleted sections</label>` : ""}
+        <button class="btn ghost" type="button" data-navigation-report>Dashboard</button>
+        <details class="zn-menu zn-options" name="notebook-tools">
+          <summary class="btn ghost" aria-label="Notebook options" title="Notebook options">${ICONS.settings}</summary>
+          <div class="zn-menu-items">
+            <button class="btn ghost" type="button" data-action="add-section">${ICONS.add} Add section</button>
+            <button class="btn ghost" type="button" data-action="edit-labels">${ICONS.pencil} Edit labels</button>
+            <label class="filter-toggle"><input type="checkbox" data-navigation-filter data-filter="show-deleted" ${currentFilters.showDeleted ? "checked" : ""} />Show deleted records</label>
+            ${sections().some(isDeletedSection) ? `<label class="filter-toggle"><input type="checkbox" data-navigation-filter data-filter="show-deleted-sections" ${currentFilters.showDeletedSections ? "checked" : ""} />Show deleted sections</label>` : ""}
+          </div>
+        </details>
       </section>
-      <div class="zn-workspace">
-        <aside><p class="eyebrow">Sections</p><nav data-section-nav aria-label="Sections"></nav></aside>
-        <div class="zn-results">
-          <p class="zn-count" role="status" data-results-count></p>
-          <div class="sections-stack" data-notebook-results></div>
-        </div>
-      </div></main>`);
+      <nav class="zn-sections" data-section-nav aria-label="Sections"></nav>
+      <p class="zn-sr" role="status" data-results-count></p>
+      <div class="sections-stack" data-notebook-results></div>
+    </main>`);
     const main = app.querySelector(".zn-notebook");
     bindProject(refreshResults);
     main.querySelector("[data-filter='search']").addEventListener("input", event => {
@@ -325,6 +324,17 @@ const NotebookNavigation = (() => {
         refreshResults();
       });
     }
+    main.addEventListener("keydown", event => {
+      const menu = event.target.closest(".zn-menu[open]");
+      if (event.key === "Escape" && menu) {
+        menu.open = false;
+        menu.querySelector("summary").focus();
+      }
+    });
+    main.addEventListener("focusout", event => {
+      const menu = event.target.closest(".zn-menu[open]");
+      if (menu && event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+    });
     main.addEventListener("click", event => {
       const button = event.target.closest("button");
       if (!button) {
@@ -333,7 +343,15 @@ const NotebookNavigation = (() => {
         return;
       }
       const data = button.dataset;
-      if (data.navigationReport !== undefined) {
+      const menu = button.closest(".zn-menu");
+      if (menu) {
+        menu.open = false;
+        menu.querySelector("summary").focus({ preventScroll: true });
+      }
+      if (data.rowFields !== undefined) {
+        const expanded = button.closest("tr").classList.toggle("zn-expanded");
+        button.setAttribute("aria-expanded", String(expanded));
+      } else if (data.navigationReport !== undefined) {
         reportOpen = true;
         renderReport();
       } else if (data.clearFilters !== undefined) {

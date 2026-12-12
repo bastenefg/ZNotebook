@@ -2,18 +2,29 @@
 // Synthetic browser-only notebook. All network requests are intercepted.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const root = path.resolve(__dirname, "..");
 const origin = "http://127.0.0.1:45898";
 const assets = new Set(["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "app.js", "styles.css", "navigation.js", "navigation.css", "record-index.js",
-  "workspace-sync.js", "backup.js", "media.js", "persistence.js"]);
+  "workspace-sync.js", "backup.js", "media.js", "persistence.js", "swiss-details.css"]);
+
+// Hidden management actions must be reachable through their visible summaries.
+async function reveal(control) {
+  await control.waitFor({ state: "attached" });
+  const closed = control.locator("xpath=ancestor::details[not(@open)]");
+  const depth = await closed.count();
+  for (let i = 0; i < depth; i++) await closed.first().locator(":scope > summary").click();
+  await control.waitFor({ state: "visible" });
+  return control;
+}
 
 async function run() {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE });
   const errors = [];
   try {
-    const context = await browser.newContext({ viewport: { width: 1320, height: 830 }, serviceWorkers: "block" });
+    const context = await browser.newContext({ viewport: { width: 1320, height: 830 }, colorScheme: "light", serviceWorkers: "block" });
     context.setDefaultTimeout(7000);
     context.on("page", page => page.on("pageerror", error => { errors.push(error.message); console.error(error.message); }));
     await context.route("**/*", route => {
@@ -31,10 +42,47 @@ async function run() {
     });
     const page = await context.newPage();
     const el = selector => page.locator(selector);
-    const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Fits viewport");
+    const screenshots = process.env.NAVIGATION_SCREENSHOTS || fs.mkdtempSync(path.join(os.tmpdir(), "notebook-navigation-"));
+    fs.mkdirSync(screenshots, { recursive: true });
+    const fits = async name => {
+      const sizes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll("dialog[open]")]
+        .map(node => ({ available: node.clientWidth, actual: node.scrollWidth })));
+      for (const { available, actual } of sizes) {
+        assert.ok(actual <= available + 1, `${name} uses ${actual}px, exceeding available ${available}px`);
+      }
+      // A fixed desktop cell width can overlap its neighbour while the whole page still fits.
+      const collisions = await el(".experiment-row").evaluateAll(rows => rows.flatMap(row => {
+        const cells = [...row.querySelectorAll(".zn-id, .zn-record, .zn-key, .zn-reveal")];
+        return cells.slice(1).flatMap((cell, i) => {
+          const previous = cells[i];
+          const left = previous.getBoundingClientRect();
+          const right = cell.getBoundingClientRect();
+          if (!left.width || !right.width || left.bottom <= right.top || left.top >= right.bottom) return [];
+          const start = Math.min(right.left, cell.querySelector(".pill")?.getBoundingClientRect().left ?? right.left);
+          return left.right > start + 1 ? [`${previous.className} overlaps ${cell.className}`] : [];
+        });
+      }));
+      assert.deepEqual(collisions, [], `${name} keeps IDs, titles, status, and expand controls separate`);
+    };
     const capture = async name => {
-      await fits();
-      if (process.env.NAVIGATION_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.NAVIGATION_SCREENSHOTS, name + ".png") });
+      await fits(name);
+      await page.screenshot({ path: path.join(screenshots, name + ".png"), animations: "disabled" });
+    };
+    const darkCapture = async name => {
+      const light = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.waitForFunction(previous => getComputedStyle(document.body).backgroundColor !== previous, light);
+      await capture(name);
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.waitForFunction(previous => getComputedStyle(document.body).backgroundColor === previous, light);
+    };
+    const action = name => el(`[data-action="${name}"]:not([data-column-id])`).first();
+    const clickAction = async name => (await reveal(action(name))).click();
+    const toggleDeleted = async (name, checked) => {
+      const control = await reveal(el(`[data-filter="${name}"]`));
+      await control.setChecked(checked);
+      const summary = control.locator("xpath=ancestor::details[@open][1]/summary");
+      if (await summary.isVisible()) await summary.click();
     };
     await page.goto(origin);
     await el("[data-section-nav]").waitFor();
@@ -48,10 +96,13 @@ async function run() {
       ];
       saveTaxonomy();
       const records = [
-        { id: "one", title: "Cedar entry", sectionId: "a", project: "Cedar", customFields: { "field-note": "TAM" } },
-        { id: "two", title: "Maple entry", sectionId: "b", project: "Maple" },
+        { id: "one", title: "Cedar follow-up notes", sectionId: "a", project: "Cedar", customFields: { "field-note": "TAM" },
+          summary: "Review planned for next week." },
+        { id: "NB-2026-M018-0042", title: "Slide inventory · M-018", sectionId: "b", project: "Maple",
+          summary: "Image labels checked against the inventory.", status: "in-progress", labels: ["Review"] },
         { id: "three", title: "Needs section", sectionId: "missing", project: "Cedar", customFields: { legacy: "old value" } },
         { id: "four", title: "Archived entry", sectionId: "old" },
+        { id: "five", title: "Deleted entry", sectionId: "a", deletedAt: now() },
         { id: "ref", recordType: "antibody", title: "Reference A", project: "Cedar" },
         { id: "card", recordType: "surgery", title: "Surgery A", project: "Cedar" },
         { id: "other", recordType: "surgery", title: "Surgery B", project: "Maple" },
@@ -62,9 +113,52 @@ async function run() {
     });
     assert.equal(await el(".experiment-row").count(), 2);
     assert.equal(await el("[data-navigation-section=unassigned] span").textContent(), "1");
+    const nav = el("[data-section-nav]");
+    const first = await nav.locator("[data-navigation-section='section:a']").boundingBox();
+    const second = await nav.locator("[data-navigation-section='section:b']").boundingBox();
+    assert.ok(first && second && second.x > first.x && Math.abs(first.y - second.y) < 2,
+      "The desktop section index runs horizontally");
+    const ids = el(".experiment-row .zn-id");
+    assert.equal(await ids.count(), 2, "Each Swiss Index row shows a record ID");
+    assert.deepEqual(await ids.allTextContents(), ["one", "NB-2026-M018-0042"], "IDs match the original record keys");
+    for (const control of [action("backup"), el("[data-navigation-report]"), el("[data-filter=search]")]) {
+      assert.ok(await control.isVisible(), "Common desktop controls stay visible outside the management menus");
+    }
     await capture("desktop");
+    await darkCapture("desktop-dark");
+    await el("[data-filter=search]").fill("NB-2026-M018-0042");
+    assert.deepEqual(await ids.allTextContents(), ["NB-2026-M018-0042"], "Full IDs are searchable");
+    await el("[data-filter=search]").fill("M018-0042");
+    assert.deepEqual(await ids.allTextContents(), ["NB-2026-M018-0042"], "An ID suffix finds the intended record");
+    await el("[data-filter=search]").clear();
+    await toggleDeleted("show-deleted", true);
+    assert.equal(await el(".row-link[href='#/record/five']").count(), 1);
+    await toggleDeleted("show-deleted", false);
+    await toggleDeleted("show-deleted-sections", true);
+    assert.equal(await el(".row-link[href='#/record/four']").count(), 1);
+    await toggleDeleted("show-deleted-sections", false);
+    for (const [name, form] of [["add-section", "section"], ["edit-labels", "label"]]) {
+      await clickAction(name);
+      await el(`[data-${form}-form] [data-dialog-close]`).click();
+    }
+    await el("[data-navigation-section='section:b']").click();
+    assert.equal(await el(".experiment-row").count(), 1);
+    assert.equal(await nav.locator("[aria-pressed=true]").getAttribute("data-navigation-section"), "section:b");
+    await el("[data-section-nav] [data-navigation-section='']").click();
+    assert.equal(await el(".experiment-row").count(), 2, "All sections restores both active tables");
+    assert.equal(await nav.locator("[aria-pressed=true]").getAttribute("data-navigation-section"), "");
     await el("[data-navigation-section='section:a']").click();
-    await el("[data-action=manage-fields]").first().click();
+    for (const [name, form] of [["add-column", "column"], ["rename-section", "rename-section"]]) {
+      await clickAction(name);
+      await el(`[data-${form}-form] [data-dialog-close]`).click();
+    }
+    const [prompt] = await Promise.all([
+      page.waitForEvent("dialog").then(async dialog => { await dialog.dismiss(); return dialog.message(); }),
+      clickAction("delete-section"),
+    ]);
+    assert.match(prompt, /In-vivo Experiments/);
+    assert.equal(await el(".row-link[href='#/record/one']").count(), 1, "Cancel leaves the section intact");
+    await clickAction("manage-fields");
     const manager = el("[data-manage-fields]");
     await manager.locator("[data-field-name]").nth(1).fill("Owner");
     await manager.locator("[data-field-show]").nth(1).uncheck();
@@ -84,7 +178,7 @@ async function run() {
     assert.equal(columns[2].field, "status");
     assert.notEqual(columns[3].id, "field-sample-id");
     assert.doesNotMatch(await el(".experiments-table").innerText(), /TAM/);
-    await el("[data-action=manage-fields]").first().click();
+    await clickAction("manage-fields");
     await manager.locator("[data-field-show]").first().check();
     await manager.locator("[type=submit]").click();
     await el("[data-manage-fields]").waitFor({state:"detached"});
@@ -141,9 +235,28 @@ async function run() {
     await el("[data-project-filter]").selectOption("");
     await capture("mobile");
     assert.equal(await el(".experiment-row").count(), 1);
-    await el("[data-action=manage-fields]").first().click();
+    const expander = el("[data-row-fields]");
+    assert.equal(await expander.getAttribute("aria-expanded"), "false");
+    await expander.click();
+    assert.equal(await expander.getAttribute("aria-expanded"), "true");
+    assert.equal(await el(".zn-project-cell").innerText(), "Maple");
+    assert.ok(await el(".zn-project-cell").isVisible(), "Expanding a mobile record exposes the project");
+    await capture("mobile-expanded");
+    await expander.click();
+    assert.equal(await expander.getAttribute("aria-expanded"), "false");
+    assert.equal(await el(".zn-project-cell").isVisible(), false);
+    await clickAction("manage-fields");
     await capture("fields-mobile");
     await page.keyboard.press("Escape");
+    await el("[data-section-picker]").selectOption("");
+    assert.equal(await el(".experiment-row").count(), 3, "All sections includes the recovered record on mobile");
+    await capture("mobile-all");
+    await darkCapture("mobile-dark");
+    for (const width of [320, 768, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      await fits(`All sections at ${width}px`);
+    }
+    console.log("PASS Swiss Index desktop navigation, mobile picker, section menus and light/dark layout");
     console.log("PASS cross-area project search, links, project report, desktop and mobile views, section recovery");
     const other = await context.newPage();
     await other.goto(origin);
@@ -153,10 +266,14 @@ async function run() {
     assert.equal(await other.locator(".experiment-row").count(), 1);
     await other.locator("[data-navigation-section='section:a']").click();
     assert.equal(await other.locator("[data-action=manage-fields]").first().isEnabled(), false);
+    await other.setViewportSize({ width: 360, height: 800 });
+    await other.locator("[data-row-fields]").click();
+    assert.ok(await other.locator(".zn-project-cell").isVisible(), "Read-only mobile users can expand a record");
     await other.locator("[data-navigation-report]").click();
     await other.locator("[data-project-filter]").selectOption("Maple");
     assert.deepEqual(await other.locator(".metric-value").allTextContents(), ["1", "1", "0", "0"]);
     assert.deepEqual(errors, []);
+    console.log("Navigation screenshots saved to", screenshots);
     console.log("PASS read-only search and project dashboard with editing disabled");
   } finally { await browser.close(); }
 }

@@ -1383,16 +1383,13 @@ function renderShell(content) {
     <header class="topbar">
       <div class="brand-navigation">
         <a class="brand" href="#/" aria-label="${escapeHtml(term("appName"))} home">
-          <span class="brand-mark" aria-hidden="true">Z</span>
-          <span class="brand-text">
-            <span class="brand-name">${escapeHtml(term("appName"))}</span>
-            <span class="brand-subtitle">${escapeHtml(term("notebook"))}</span>
-          </span>
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">${escapeHtml(term("appName"))}</span>
         </a>
         <nav class="primary-navigation" aria-label="Primary navigation">
           <a class="primary-nav-link ${surgeriesActive || antibodiesActive ? "" : "active"}" href="#/" ${
             surgeriesActive || antibodiesActive ? "" : 'aria-current="page"'
-          }>Notebook</a>
+          }>${escapeHtml(term("notebook"))}</a>
           <a class="primary-nav-link ${surgeriesActive ? "active" : ""}" href="#/surgeries" ${
             surgeriesActive ? 'aria-current="page"' : ""
           }>Surgeries</a>
@@ -1408,13 +1405,13 @@ function renderShell(content) {
         </span>
         ${
           driveState.connected
-            ? `<button class="btn ghost topbar-button" type="button" title="Sync notebook" data-action="drive-sync">${ICONS.refresh}<span class="action-label">Sync</span></button>`
+            ? `<button class="btn ghost topbar-button" type="button" title="Sync notebook" aria-label="Sync notebook" data-action="drive-sync">${ICONS.refresh}<span class="action-label">Sync</span></button>`
             : ""
         }
-        <button class="btn ghost topbar-button" type="button" title="Backup notebook" data-action="backup">${ICONS.backup}<span class="action-label">Backup</span></button>
+        <button class="btn ghost topbar-button" type="button" title="Backup notebook" aria-label="Backup notebook" data-action="backup">${ICONS.backup}<span class="action-label">Backup</span></button>
         <button class="btn drive-action ${driveState.connected ? "ghost" : "primary"}" type="button" title="${
           driveState.connected ? "Drive settings" : "Connect Drive"
-        }" data-action="drive-settings">${ICONS.drive}<span class="action-label">${
+        }" aria-label="${driveState.connected ? "Drive settings" : "Connect Drive"}" data-action="drive-settings">${ICONS.drive}<span class="action-label">${
           driveState.connected ? "Drive settings" : "Connect Drive"
         }</span></button>
       </div>
@@ -1563,7 +1560,7 @@ function updateEditorLeaseUi() {
   });
   document.querySelectorAll("#app [contenteditable]").forEach((element) => { element.contentEditable = "false"; });
   document.querySelectorAll("#app button, .dialog-backdrop button").forEach((button) => {
-    if (button.matches("[data-navigation-section], [data-navigation-report], [data-config-download], [data-enable-editing], [data-action='backup'], [data-action='export-backup'], [data-action='export-full-backup'], [data-export-drafts], [data-dialog-close], [data-action='export-current'], [data-action='export-surgery'], [data-action='export-surgeries-csv'], [data-download-histology], [data-view-surgery-photo], [data-action='dismiss-termination-reminders'], [data-surgery-sort-direction], [data-copy-antibody-protocol]")) return;
+    if (button.matches("[data-navigation-section], [data-navigation-report], [data-row-fields], [data-config-download], [data-enable-editing], [data-action='backup'], [data-action='export-backup'], [data-action='export-full-backup'], [data-export-drafts], [data-dialog-close], [data-action='export-current'], [data-action='export-surgery'], [data-action='export-surgeries-csv'], [data-download-histology], [data-view-surgery-photo], [data-action='dismiss-termination-reminders'], [data-surgery-sort-direction], [data-copy-antibody-protocol]")) return;
     button.disabled = true;
   });
   document.querySelectorAll("[data-google-signin]").forEach((element) => { element.hidden = true; });
@@ -2618,6 +2615,10 @@ async function init() {
     await loadExperiments();
   }
   window.addEventListener("hashchange", route);
+  document.addEventListener("pointerdown", event => {
+    const menu = app.querySelector(".zn-menu[open]");
+    if (menu && !menu.contains(event.target)) menu.open = false;
+  });
   window.addEventListener("beforeunload", (event) => {
     if (surgeryUploadOperations.size || localSaveOperations.size || failedLocalWrites.size || pendingDrafts.length || hasPendingConfig() || antibodyEditor?.dirty) {
       event.preventDefault();

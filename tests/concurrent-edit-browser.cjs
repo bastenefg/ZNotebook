@@ -41,7 +41,7 @@ async function user(browser, drive, name) {
     if (url.origin === origin) {
       const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (file === "config.js") return route.fulfill({ contentType: "application/javascript", body: `window.DEFINITELY_NOT_NOTION_CONFIG = ${JSON.stringify({ googleClientId: "synthetic-client", backendUrl: backend })};` });
-      if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css"].includes(file)) {
+      if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css", "swiss-details.css"].includes(file)) {
         const body = fs.readFileSync(path.join(root, file), "utf8").replace(/<link rel="preconnect"[^>]*>/g, "");
         return route.fulfill({ body, contentType: file.endsWith(".js") ? "application/javascript" : file.endsWith(".css") ? "text/css" : "text/html" });
       }
