@@ -83,13 +83,27 @@ async function fixture(browser) {
           state.pending--;
         } else state.downloads.push(id);
         if (state.missing===id) return route.fulfill({status:404,json:{error:"Original missing."}});
-        return route.fulfill({contentType:id==="pdf"?"application/pdf":"image/png",body:id==="pdf"?pdf:pixel});
+        const original = id === "img-0" && !url.pathname.endsWith("/thumbnail") ? state.tallPhoto : pixel;
+        return route.fulfill({contentType:id==="pdf"?"application/pdf":"image/png",body:id==="pdf"?pdf:original});
       }
     }
     state.unexpected.push(`${method} ${url.href}`);
     return route.abort();
   });
   const page=await context.newPage();
+  // Keep the synthetic thumbnail tiny so the test exercises the original on open.
+  state.tallPhoto = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 960;
+    canvas.height = 3200;
+    const paint = canvas.getContext("2d");
+    paint.fillStyle = "#f2f2f2";
+    paint.fillRect(0, 0, canvas.width, canvas.height);
+    paint.fillStyle = "#17201c";
+    paint.fillRect(0, 0, canvas.width, 32);
+    paint.fillRect(0, canvas.height - 32, canvas.width, 32);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }), "base64");
   page.on("pageerror", error=>state.errors.push(error.message));
   page.on("dialog", async dialog=>{state.captions.push(dialog.message());await dialog.accept();});
   await page.goto(`${origin}/#/`);
@@ -107,6 +121,65 @@ async function download(page, action) {
   await action();
   const file = await result;
   return { name:file.suggestedFilename(), mimeType:"application/octet-stream", buffer:fs.readFileSync(await file.path()) };
+}
+
+async function checkTallPhotoViewer(page) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 800, height: 420 });
+  const trigger = page.locator("[data-view-surgery-photo]").first();
+  const viewer = page.locator(".photo-lightbox-scroll");
+  const close = page.locator(".photo-lightbox [data-dialog-close]");
+  const nextPaint = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await trigger.evaluate(button => button.scrollIntoView({ block: "center" }));
+  const start = await page.evaluate(() => window.scrollY);
+  assert.ok(start > 0, "start partway down a scrollable surgery page");
+  const checkPage = async () => {
+    await nextPaint();
+    assert.equal(await page.evaluate(() => window.scrollY), start, "the surgery page must keep its scroll position");
+  };
+
+  await trigger.click();
+  await page.waitForFunction(() => document.querySelector(".photo-lightbox img")?.naturalHeight === 3200);
+  assert.equal(await viewer.count(), 1, "the tall original needs its own scroll area");
+  const pointer = await viewer.evaluate(area => {
+    const image = area.querySelector("img");
+    const box = area.getBoundingClientRect();
+    const top = image.getBoundingClientRect().top;
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    return { x, y, topVisible: top >= box.top - 1 && top <= y,
+      onImage: document.elementFromPoint(x, y) === image, hasOverflow: area.scrollHeight > area.clientHeight };
+  });
+  assert.ok(pointer.hasOverflow && pointer.topVisible && pointer.onImage, "the original starts at its top and extends below the viewer");
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.mouse.wheel(0, 240);
+  await page.waitForFunction(() => document.querySelector(".photo-lightbox-scroll").scrollTop > 0);
+  await checkPage();
+  await page.mouse.wheel(0, 5000);
+  await page.waitForFunction(() => {
+    const area = document.querySelector(".photo-lightbox-scroll");
+    return area.scrollTop + area.clientHeight >= area.scrollHeight - 1;
+  });
+  assert.ok(await viewer.evaluate(area => area.querySelector("img").getBoundingClientRect().bottom <=
+    Math.min(innerHeight, area.getBoundingClientRect().bottom) + 1), "the lower edge of the photo is reachable");
+  await page.mouse.wheel(0, 240); // Scroll chaining is most visible at the lower boundary.
+  await checkPage();
+  assert.ok(await close.evaluate(button => {
+    const box = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  }), "the close button stays visible at the end of a tall photo");
+  await close.click();
+  await viewer.waitFor({ state: "detached" });
+  await checkPage();
+  await trigger.click();
+  await viewer.waitFor();
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({ state: "detached" });
+  await checkPage();
+  await page.mouse.move(8, 200);
+  await page.mouse.wheel(0, 160);
+  await page.waitForFunction(previous => window.scrollY > previous, start);
+  await page.setViewportSize(viewport);
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 async function run() {
@@ -192,6 +265,8 @@ async function run() {
     assert.deepEqual(state.downloads,["img-0"]);
     await page.locator(".photo-lightbox [data-dialog-close]").click();
     console.log("PASS lazy and deduplicated list previews, original on demand");
+    await checkTallPhotoViewer(page);
+    console.log("PASS tall photo scrolls independently, with a reachable close button and Escape restoring the page");
 
     await page.evaluate(()=>{location.hash="#/record/a";});
     await page.waitForFunction(()=>document.querySelector("[data-editor] img")?.naturalWidth>0);

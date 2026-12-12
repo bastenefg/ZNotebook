@@ -9,8 +9,10 @@ globalThis.NotebookMedia = (() => {
   const cursors = new WeakMap();
   let thumbnailBytes = 0;
   let current = null;
+  let photoDialog = null;
 
   function clearView(reset = false) {
+    photoDialog?.close();
     current?.observer?.disconnect();
     current?.controller.abort();
     current = null;
@@ -174,25 +176,36 @@ globalThis.NotebookMedia = (() => {
     for (const button of root.querySelectorAll("[data-view-surgery-photo]")) {
       button.addEventListener("click", async () => {
         const image = button.querySelector("img");
-        const dialog = document.createElement("div");
-        dialog.className = "dialog-backdrop photo-lightbox-backdrop";
-        dialog.innerHTML = `<div class="photo-lightbox" role="dialog" aria-modal="true" aria-label="Surgery photo">
+        const dialog = document.createElement("dialog");
+        dialog.className = "photo-lightbox-backdrop";
+        dialog.setAttribute("aria-label", image.alt || "Surgery photo");
+        dialog.innerHTML = `<div class="photo-lightbox">
           <button class="icon-btn photo-lightbox-close" type="button" title="Close" aria-label="Close" data-dialog-close>${ICONS.close}</button>
-          <img alt="Loading original photo…" />
+          <div class="photo-lightbox-scroll" tabindex="0" autofocus role="region" aria-label="Photo">
+            <img alt="Loading original photo…" />
+          </div>
         </div>`;
+        dialog.querySelector("[data-dialog-close]").addEventListener("click", () => dialog.close());
+        dialog.addEventListener("click", event => {
+          if (event.target === dialog) dialog.close();
+        });
+        dialog.addEventListener("close", () => {
+          if (photoDialog === dialog) photoDialog = null;
+          dialog.remove();
+        }, { once: true });
         document.body.appendChild(dialog);
-        wireDialogClose(dialog);
-        dialog.querySelector("[data-dialog-close]").focus();
+        photoDialog = dialog;
+        dialog.showModal();
         try {
           const source = image.dataset.driveFileId ? await url(image.dataset.driveFileId) : image.src;
-          if (dialog.isConnected && image.isConnected) {
+          if (dialog.open && image.isConnected) {
             const original = dialog.querySelector("img");
             original.alt = image.alt || "Surgery photo";
             original.src = source;
-          } else dialog.remove();
+          } else dialog.close();
         } catch (error) {
-          if (dialog.isConnected && error.name !== "AbortError") window.alert(error.message);
-          dialog.remove();
+          if (dialog.open && error.name !== "AbortError") window.alert(error.message);
+          dialog.close();
         }
       });
     }
