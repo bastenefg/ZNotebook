@@ -24,10 +24,11 @@ async function main() {
   server.driveReadVersionedJson = async (id) => {
     metadataReads += 1;
     await delay(latencyMs);
-    const file = files.find((item) => item.id === id);
+    const file = id === "config" ? { modifiedTime: "time-config" } : files.find((item) => item.id === id);
     return {
       data: await server.driveReadJson(id),
-      metadata: { id, etag: `"${id}-1"`, version: "1", headRevisionId: `${id}-revision-1`, modifiedDate: file.modifiedTime },
+      metadata: { id, etag: `"${id}-1"`, version: "1", headRevisionId: `${id}-revision-1`, modifiedDate: file.modifiedTime,
+        ...(id === "config" ? { title: "definitely-not-notion.config.json", mimeType: "application/json", parents: [{ id: "root" }] } : {}) },
     };
   };
 

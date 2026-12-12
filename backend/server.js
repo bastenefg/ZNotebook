@@ -2,6 +2,7 @@
 
 const express = require("express");
 const multer = require("multer");
+const { pipeline } = require("node:stream/promises");
 const { GoogleAuth, OAuth2Client } = require("google-auth-library");
 
 const app = express();
@@ -27,6 +28,7 @@ const DRIVE_READ_CONCURRENCY = 6;
 const RECORD_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const RECORD_CACHE_MAX_ENTRIES = 1000;
 const DRIVE_REVISION_FIELDS = "id,title,mimeType,parents,etag,version,headRevisionId,modifiedDate";
+const WORKSPACE_FEATURES = { recordWriteProtocol: 2, configWriteProtocol: 1, syncProtocol: 1, assetThumbnails: true };
 
 const driveAuthMode = driveOwnerOAuthConfigured() ? "storage-owner-oauth" : "service-account";
 const googleAuth = driveAuthMode === "service-account" ? new GoogleAuth({ scopes: [DRIVE_SCOPE] }) : null;
@@ -39,22 +41,26 @@ const tokenVerifier = new OAuth2Client(GOOGLE_CLIENT_ID);
 let workspaceCache = null;
 let workspacePromise = null;
 let workspaceInitQueue = Promise.resolve();
+let assetsRootRead = null;
 let driveAccessTokenPromise = null;
 const recordCache = new Map();
 const recordReads = new Map();
 let recordCacheBytes = 0;
 
 app.disable("x-powered-by");
-app.use(express.json({ limit: "25mb" }));
 app.use(corsHeaders);
 
 app.options("*", (req, res) => res.status(204).end());
 
 app.get("/health", (req, res) => {
-  res.json({ ok: true, app: "znotebook-api", driveAuthMode, recordWriteProtocol: 2, recordRevisionFormat: 3, recordCreationConfigured: Boolean(RECORD_ID_REGISTRY_FILE_ID) });
+  res.json({ ok: true, app: "znotebook-api", driveAuthMode, ...WORKSPACE_FEATURES,
+    recordRevisionFormat: 3, recordCreationConfigured: Boolean(RECORD_ID_REGISTRY_FILE_ID) });
 });
 
 app.use(requireAllowedUser);
+// Let authorized browsers see a 413 and fall back to a full GET if their
+// manifest grows beyond the request limit.
+app.use(express.json({ limit: "25mb" }));
 
 app.get("/me", (req, res) => {
   res.json({ email: req.user.email, name: req.user.name || "" });
@@ -64,6 +70,21 @@ app.get("/workspace", async (req, res, next) => {
   try {
     const workspace = await ensureWorkspace();
     res.json(await readWorkspace(workspace));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// This is a read. A POST keeps the browser's cache manifest out of URLs.
+app.post("/workspace/changes", async (req, res, next) => {
+  try {
+    const known = req.body?.recordMeta;
+    if (!known || typeof known !== "object" || Array.isArray(known)) {
+      res.status(400).json({ error: "A recordMeta manifest is required." });
+      return;
+    }
+    const workspace = await existingWorkspaceForSync();
+    res.json(await readWorkspace(workspace, known));
   } catch (error) {
     next(error);
   }
@@ -79,14 +100,15 @@ app.post("/workspace/init", async (req, res, next) => {
 
 app.put("/config", async (req, res, next) => {
   try {
-    const workspace = await ensureWorkspace(req.body?.taxonomy);
-    const updated = await driveUpdateJson(workspace.configFileId, {
-      app: "ZNotebook",
-      version: 1,
-      updatedAt: new Date().toISOString(),
-      taxonomy: req.body?.taxonomy || {},
-    });
-    res.json({ ok: true, modifiedTime: updated.modifiedTime || "" });
+    const { taxonomy, baseRevision, force } = req.body || {};
+    if (force || typeof baseRevision !== "string" || !baseRevision.startsWith("d3.")) {
+      throw recordConflict("Reconnect with the updated notebook before changing its settings.");
+    }
+    if (!taxonomy || typeof taxonomy !== "object" || Array.isArray(taxonomy)) {
+      res.status(400).json({ error: "Notebook settings are required." });
+      return;
+    }
+    res.json(await saveConfig(taxonomy, baseRevision));
   } catch (error) {
     next(error);
   }
@@ -144,26 +166,8 @@ app.post("/records/:id/assets", upload.single("file"), async (req, res, next) =>
   }
 });
 
-app.get("/assets/:id", async (req, res, next) => {
-  try {
-    const response = await driveFetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-        req.params.id,
-      )}?alt=media&supportsAllDrives=true`,
-    );
-
-    if (!response.ok) {
-      throw await driveError(response);
-    }
-
-    res.setHeader("Content-Type", response.headers.get("content-type") || "application/octet-stream");
-    res.setHeader("Cache-Control", "private, max-age=300");
-    const arrayBuffer = await response.arrayBuffer();
-    res.send(Buffer.from(arrayBuffer));
-  } catch (error) {
-    next(error);
-  }
-});
+app.get("/assets/:id", (req, res, next) => serveAsset(req.params.id, res, false).catch(next));
+app.get("/assets/:id/thumbnail", (req, res, next) => serveAsset(req.params.id, res, true).catch(next));
 
 app.use((error, req, res, next) => {
   if (res.headersSent) {
@@ -177,9 +181,16 @@ app.use((error, req, res, next) => {
   res.status(status).json({ error: message });
 });
 
-app.listen(PORT, () => {
-  console.log(`ZNotebook API listening on ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`ZNotebook API listening on ${PORT}`);
+  });
+}
+
+module.exports = {
+  driveReadVersionedJson, driveEnsureFolder, driveCreateBinary, driveFindChild, driveFetch,
+  driveConditionalUpdateJson, assertRecordLocation, readConfig, recordMetadata, readWorkspace,
+};
 
 function requiredEnv(name) {
   const value = process.env[name];
@@ -250,6 +261,89 @@ function isAllowedEmail(email) {
   return Boolean(ALLOWED_DOMAIN && email.endsWith(`@${ALLOWED_DOMAIN}`));
 }
 
+function assetNotFound() {
+  return Object.assign(new Error("Notebook attachment not found."), { status: 404 });
+}
+
+function readAssetsRoot() {
+  // Share concurrent gallery requests but recheck the folder location on
+  // later visits. Download routes never create folders or initialize data.
+  if (!assetsRootRead) {
+    assetsRootRead = driveFindChild(DRIVE_FOLDER_ID, DRIVE_ASSETS_FOLDER_NAME, FOLDER_MIME)
+      .finally(() => { assetsRootRead = null; });
+  }
+  return assetsRootRead;
+}
+
+async function assetMetadata(id, thumbnail = false) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]+$/.test(id)) throw assetNotFound();
+  const params = new URLSearchParams({
+    fields: "id,parents,mimeType,trashed" + (thumbnail ? ",thumbnailLink" : ""),
+    supportsAllDrives: "true",
+  });
+  const file = await driveRequest(`https://www.googleapis.com/drive/v3/files/${id}?${params}`);
+  if (file.id !== id || file.trashed || !Array.isArray(file.parents) || file.parents.length !== 1) throw assetNotFound();
+  return file;
+}
+
+async function readNotebookAsset(id, thumbnail) {
+  const [root, file] = await Promise.all([readAssetsRoot(), assetMetadata(id, thumbnail)]);
+  if (!root?.id || !file.mimeType || file.mimeType.startsWith("application/vnd.google-apps.")) throw assetNotFound();
+  // Support both original flat assets and the current per-record folders.
+  if (file.parents[0] !== root.id) {
+    const folder = await assetMetadata(file.parents[0]);
+    if (folder.mimeType !== FOLDER_MIME || folder.parents[0] !== root.id) throw assetNotFound();
+  }
+  return file;
+}
+
+async function tryThumbnail(link) {
+  if (!link) return null;
+  try {
+    const url = new URL(link);
+    // Only accept Drive's image hosts. No redirects or client-provided URLs.
+    if (url.protocol !== "https:" || !/^lh[1-6]\.googleusercontent\.com$/.test(url.hostname) ||
+        url.port || url.username || url.password || url.hash) return null;
+    const response = await driveFetch(url.href, { redirect: "error", signal: AbortSignal.timeout(5000) });
+    if (response.status === 200 && response.body &&
+        /^image\/(png|jpeg|webp|gif|avif)(?:;|$)/i.test(response.headers.get("content-type"))) return response;
+    await response.body?.cancel();
+  } catch {
+    // Drive thumbnails are optional and can expire before they are fetched.
+  }
+  return null;
+}
+
+async function serveAsset(id, res, thumbnail) {
+  const file = await readNotebookAsset(id, thumbnail);
+  const preview = thumbnail && await tryThumbnail(file.thumbnailLink);
+  const response = preview || await driveFetch(
+    `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`,
+  );
+  if (!response.ok) throw await driveError(response);
+  const mime = response.headers.get("content-type") || "application/octet-stream";
+  res.setHeader("Content-Type", mime);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (!/^(image\/(png|jpeg|webp|gif|avif)|video\/(mp4|webm|ogg))(?:;|$)/i.test(mime)) {
+    res.setHeader("Content-Disposition", "attachment");
+  }
+  res.setHeader("Cache-Control", "private, max-age=300");
+  res.vary("Authorization");
+  await pipeline(response.body, res);
+}
+
+async function existingWorkspaceForSync() {
+  if (workspaceCache) return workspaceCache;
+  // A returning client's baseline must never turn a missing records folder
+  // into a newly-created, empty one and mark all of its records as removed.
+  const [records, config] = await Promise.all([
+    driveFindChild(DRIVE_FOLDER_ID, DRIVE_RECORDS_FOLDER_NAME, FOLDER_MIME),
+    driveFindChild(DRIVE_FOLDER_ID, DRIVE_CONFIG_NAME),
+  ]);
+  if (!records?.id || !config?.id) throw recordConflict("The notebook folder or settings file is missing. Sync paused.");
+  return { recordsFolderId: records.id, configFileId: config.id };
+}
+
 async function ensureWorkspace(seedTaxonomy = null) {
   if (workspaceCache) return workspaceCache;
   if (workspacePromise) return workspacePromise;
@@ -302,33 +396,98 @@ function initializeWorkspace(taxonomy, seedRecords) {
   return initialization;
 }
 
-async function readWorkspace(workspace) {
+async function readConfig(fileId) {
+  const { data, metadata } = await driveReadVersionedJson(fileId);
+  if (metadata.title !== DRIVE_CONFIG_NAME || metadata.mimeType !== "application/json" ||
+      !metadata.parents?.some((parent) => parent.id === DRIVE_FOLDER_ID)) {
+    throw recordConflict("The notebook settings file moved or changed identity. Reconnect to review it.");
+  }
+  if (!data?.taxonomy || typeof data.taxonomy !== "object" || Array.isArray(data.taxonomy)) {
+    throw recordConflict("The notebook settings file is invalid. No settings were changed.");
+  }
+  return { data, metadata, revision: recordMetadata(metadata).revision };
+}
+
+async function saveConfig(taxonomy, baseRevision) {
+  // Never seed a missing config from an editor's stale copy. Compare both the
+  // pinned baseline and the provider's ETag at the final upload.
+  const file = await driveFindChild(DRIVE_FOLDER_ID, DRIVE_CONFIG_NAME);
+  const conflict = () => recordConflict("Notebook settings changed on Drive. Review the latest settings before saving.");
+  if (!file) throw conflict();
+  const current = await readConfig(file.id);
+  if (baseRevision !== current.revision) throw conflict();
+  try {
+    const updated = await driveConditionalUpdateJson(file.id, {
+      ...current.data, app: "ZNotebook", version: 1, updatedAt: new Date().toISOString(), taxonomy,
+    }, current.metadata);
+    const { revision, modifiedTime } = recordMetadata(updated);
+    return { ok: true, revision, modifiedTime };
+  } catch (error) {
+    if (error.drivePreconditionFailed) throw conflict();
+    throw error;
+  }
+}
+
+// A manifest is only a cache hint. It never supplies a Drive lookup ID or a
+// write precondition. Missing, malformed and legacy entries get fresh bodies.
+function matchesManifest(file, entry) {
+  if (!file.version || !entry || entry.fileId !== file.id || entry.version !== String(file.version) ||
+      typeof entry.revision !== "string" || !entry.revision.startsWith("d3.")) return false;
+  try {
+    const token = JSON.parse(Buffer.from(entry.revision.slice(3), "base64url").toString());
+    return Array.isArray(token) && token.length === 3 && token[0] === file.id &&
+      typeof token[1] === "string" && /^"[^"\r\n]+"$/.test(token[1]) &&
+      typeof token[2] === "string" && Boolean(token[2]) && (!file.headRevisionId || token[2] === file.headRevisionId);
+  } catch {
+    return false;
+  }
+}
+
+async function readWorkspace(workspace, known = null) {
   const [config, files] = await Promise.all([
-    driveReadJson(workspace.configFileId),
+    readConfig(workspace.configFileId),
     driveListChildren(workspace.recordsFolderId),
   ]);
   const recordFiles = files.filter((item) => item.name.endsWith(".json"));
   if (new Set(recordFiles.map((file) => file.name)).size !== recordFiles.length) {
     throw recordConflict("Duplicate record filenames exist on Drive. No records were changed; an administrator must review them.");
   }
-  const contents = await mapWithConcurrency(recordFiles, DRIVE_READ_CONCURRENCY, readRecordFile);
+  const present = new Set();
+  const changed = recordFiles.filter((file) => {
+    const id = file.name.slice(0, -5);
+    if (!known || !Object.hasOwn(known, id) || !matchesManifest(file, known[id])) return true;
+    present.add(id);
+    return false;
+  });
+  // Gather existing hits before starting any downloads. Otherwise a full
+  // scan just over the cache limit can evict each hit before it is visited.
+  const contents = changed.map(cachedRecord);
+  const missing = [];
+  contents.forEach((value, index) => { if (!value) missing.push(index); });
+  await mapWithConcurrency(missing, DRIVE_READ_CONCURRENCY, async (index) => {
+    contents[index] = await readRecordFile(changed[index]);
+  });
   const records = [];
   const recordMeta = {};
 
-  for (let index = 0; index < recordFiles.length; index += 1) {
-    const file = recordFiles[index];
-    const { record, meta } = contents[index];
-    if (!record || !record.id) continue;
-    if (Object.prototype.hasOwnProperty.call(recordMeta, record.id)) {
+  for (const { record, meta } of contents) {
+    if (!record || !record.id) {
+      if (known) throw recordConflict("A Drive record has no ID. Refresh the full notebook to review it.");
+      continue;
+    }
+    if (present.has(record.id)) {
       throw recordConflict("More than one Drive file contains this record ID. No records were changed.");
     }
+    present.add(record.id);
     records.push(record);
     Object.defineProperty(recordMeta, record.id, { value: meta, enumerable: true });
   }
 
   return {
-    recordWriteProtocol: 2,
-    taxonomy: config?.taxonomy || {},
+    ...WORKSPACE_FEATURES,
+    ...(known ? { incremental: true, removedRecordIds: Object.keys(known).filter((id) => !present.has(id)) } : {}),
+    taxonomy: config.data.taxonomy,
+    configRevision: config.revision,
     records,
     recordMeta,
   };
@@ -353,18 +512,24 @@ async function mapWithConcurrency(items, concurrency, map) {
   return results;
 }
 
-async function readRecordFile(file) {
+function cachedRecord(file) {
   // The folder is always listed first, so external edits are revalidated on
   // every sync. Version also detects edits that preserve modifiedTime.
   const version = file.version ? `v:${file.version}` : "";
   const cached = recordCache.get(file.id);
-  if (version && cached?.version === version) {
+  if (version && cached?.version === version && (!file.headRevisionId || cached.head === file.headRevisionId)) {
     recordCache.delete(file.id);
     recordCache.set(file.id, cached);
     return cached.data;
   }
+  return null;
+}
 
-  const readKey = JSON.stringify([file.id, version]);
+async function readRecordFile(file) {
+  const hit = cachedRecord(file);
+  if (hit) return hit;
+  const version = file.version ? `v:${file.version}` : "";
+  const readKey = JSON.stringify([file.id, version, file.headRevisionId]);
   if (recordReads.has(readKey)) return recordReads.get(readKey);
   const pending = (async () => {
     // A metadata listing and an unconstrained media GET can refer to different
@@ -378,7 +543,7 @@ async function readRecordFile(file) {
         (recordCacheBytes + bytes > RECORD_CACHE_MAX_BYTES || recordCache.size >= RECORD_CACHE_MAX_ENTRIES)) {
         invalidateRecordCache(recordCache.keys().next().value);
       }
-      recordCache.set(file.id, { version: `v:${metadata.version}`, data, bytes });
+      recordCache.set(file.id, { version: `v:${metadata.version}`, head: metadata.headRevisionId, data, bytes });
       recordCacheBytes += bytes;
     }
     return data;
@@ -413,6 +578,7 @@ function recordMetadata(metadata) {
   return {
     fileId: metadata.id,
     modifiedTime: metadata.modifiedDate || "",
+    version: String(metadata.version),
     // Drive's numeric version can advance after a successful upload without
     // changing the content revision or ETag. It is useful for cache validation,
     // but including it in a write baseline creates false edit conflicts.
@@ -450,6 +616,12 @@ async function upsertRecord(recordsFolderId, record, baseRevision = "", force = 
     const currentRevision = recordMetadata(current.metadata);
     if (baseRevision !== currentRevision.revision && baseRevision !== currentRevision.legacyRevision) throw recordConflict();
     if (current.data?.id !== record.id) throw recordConflict("The Drive file contains a different record ID. No changes were made.");
+    // Older editors can hold a fresh revision while dropping fields they do
+    // not understand. Intentional removals send an empty string or array.
+    if ((typeof current.data.project === "string" && current.data.project.trim() && typeof record.project !== "string") ||
+        (Array.isArray(current.data.relatedRecordIds) && current.data.relatedRecordIds.length && !Array.isArray(record.relatedRecordIds))) {
+      throw recordConflict("This edit would omit the project or record links. Reload the updated notebook and review your draft.");
+    }
     const updated = await driveConditionalUpdateJson(existing.id, record, current.metadata);
     return { ok: true, ...recordMetadata(updated) };
   }
@@ -540,7 +712,7 @@ async function driveFindChild(parentId, name, mimeType = "") {
   if (mimeType) filters.push(`mimeType = '${driveEscapeQuery(mimeType)}'`);
   const params = new URLSearchParams({
     q: filters.join(" and "),
-    fields: "nextPageToken,files(id,name,mimeType,modifiedTime,version)",
+    fields: "nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,version)",
     supportsAllDrives: "true",
     includeItemsFromAllDrives: "true",
     pageSize: "2",
@@ -549,6 +721,7 @@ async function driveFindChild(parentId, name, mimeType = "") {
   const seenPages = new Set();
   do {
     const result = await driveRequest(`https://www.googleapis.com/drive/v3/files?${params}`);
+    if (result.incompleteSearch) throw new Error("Drive returned an incomplete file lookup.");
     for (const file of result.files || []) {
       if (found) throw recordConflict("Duplicate filenames exist on Drive. No file was selected or overwritten.");
       found = file;
@@ -563,28 +736,25 @@ async function driveFindChild(parentId, name, mimeType = "") {
 async function driveListChildren(parentId) {
   const params = new URLSearchParams({
     q: `'${parentId}' in parents and trashed = false`,
-    fields: "nextPageToken,files(id,name,mimeType,modifiedTime,version)",
+    fields: "nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,version,headRevisionId)",
     supportsAllDrives: "true",
     includeItemsFromAllDrives: "true",
     pageSize: "1000",
   });
   const files = [];
+  const pages = new Set();
   let nextPageToken;
   do {
     if (nextPageToken) params.set("pageToken", nextPageToken);
     const result = await driveRequest(`https://www.googleapis.com/drive/v3/files?${params}`);
-    files.push(...(result.files || []));
+    if (result.incompleteSearch || !Array.isArray(result.files) || pages.has(result.nextPageToken)) {
+      throw new Error("Drive returned an incomplete listing. No workspace snapshot was produced.");
+    }
+    files.push(...result.files);
     nextPageToken = result.nextPageToken;
+    if (nextPageToken) pages.add(nextPageToken);
   } while (nextPageToken);
   return files;
-}
-
-async function driveReadJson(fileId) {
-  return driveRequest(
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-      fileId,
-    )}?alt=media&supportsAllDrives=true`,
-  );
 }
 
 async function driveCreateJson(parentId, name, data, fileId = "") {
@@ -696,27 +866,6 @@ async function driveCreateBinary(parentId, name, buffer, mimeType) {
       body,
     },
   );
-}
-
-async function driveUpdateJson(fileId, data) {
-  const params = new URLSearchParams({
-    uploadType: "media",
-    supportsAllDrives: "true",
-    fields: "id,name,mimeType,modifiedTime",
-  });
-  invalidateRecordCache(fileId);
-  try {
-    return await driveRequest(
-      `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?${params}`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data, null, 2),
-      },
-    );
-  } finally {
-    invalidateRecordCache(fileId);
-  }
 }
 
 async function driveRequest(url, options = {}) {

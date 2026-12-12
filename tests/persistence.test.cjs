@@ -10,6 +10,24 @@ const persistence = require("../persistence.js");
 
 let browser;
 const source = fs.readFileSync(path.resolve(__dirname, "../persistence.js"), "utf8");
+test("incremental snapshots leave unchanged bodies alone and preserve drafts on removal", async () => {
+  const result = await inDatabase(async () => {
+    const initial = ["a","b","c","d"].map(id => record(id, id));
+    const previousMeta = Object.fromEntries(initial.map(row => [row.id, { revision:"base", modifiedTime:"t0", version:"1" }]));
+    await api.mergeSnapshot(db, {backendUrl:backend, records:initial, recordMeta:previousMeta, syncProtocol:1});
+    const original = {...draft(record("d","offline")), baseRevision:"base"};
+    await api.stageDraft(db, original);
+    const response = await api.mergeSnapshot(db, {backendUrl:backend, syncProtocol:1, incremental:true,
+      previousMeta: await api.getSyncManifest(db,backend), records:[record("a","changed")],
+      removedRecordIds:["c","d"], recordMeta:{a:{revision:"next",modifiedTime:"t1"}}});
+    const contents=await dump();
+    return {contents,changed:response.records.map(row=>row.id), manifest:await api.getSyncManifest(db,backend)};
+  });
+  assert.deepEqual(result.contents.experiments.map(row=>row.title),["changed","b","offline"]);
+  assert.deepEqual(result.changed,["a","d"]);
+  assert.equal(result.contents.pendingWrites[0].needsReview,true);
+  assert.deepEqual(Object.keys(result.manifest).sort(),["a","b"]);
+});
 const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 before(async () => {
   browser = await chromium.launch({

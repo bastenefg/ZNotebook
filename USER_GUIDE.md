@@ -20,7 +20,15 @@ Connecting opens the existing Drive notebook and retries pending edits made to t
 
 ## Main Notebook View
 
-The front page shows one or more notebook sections. A section is a table, such as `Experiment` or `Meeting notes`.
+Choose a section in the sidebar or the menu on your phone. All sections shows every visible table. Each count follows the active filters. Search and filters remain available in read-only tabs.
+
+## Projects and related records
+
+Use the same Project name for related notes, surgeries and antibody references. Choose a project in the filter to narrow all three work areas. Select All projects to see everything again. Open a record and use Related records to find entries by name. The other record will show a link back. Existing entries have no assigned project until someone supplies it.
+
+Open Dashboard for the selected project's activity, record counts, experiment status and sample overview. Use Print to print or save a PDF. Deleted records and sections are excluded. If a record refers to a missing section, open Unassigned to inspect its saved values and choose a destination.
+
+If a settings conflict appears, Sync and use Review settings. Download both versions before returning to the shared configuration and reapplying any changes. No existing record is moved automatically.
 
 Each row is one record. Depending on how the section was configured, columns can include:
 
@@ -124,7 +132,7 @@ Any authorized app user can currently update notebook structure, including addin
 
 ## Add or Change Sections
 
-Use `Add section` below the existing tables to create another table. For example, you could create:
+Use `Add section` at the top of the notebook to create another table. For example, you could create:
 
 - Meeting notes
 - Protocols
@@ -136,7 +144,7 @@ When creating a section, choose its starting columns and add any extra columns n
 
 Use the pencil icon beside a section title to rename it. Use the trash icon to remove a section from the active notebook. Removing a section hides the section and its records, but does not erase them from storage. Enable `Show deleted sections`, then click `Restore section` to recover it.
 
-To add a column to an existing section, use the section's add-column control. To remove a column, hover over the column header and use the small remove control. Removing a column only removes that column from the table layout; it does not hard-delete old Drive files.
+Use Add column for a new field. Choose Fields or a column heading to rename, move, show or hide fields. Showing a hidden field restores its original values. A new field has its own identity even if its name matches a previously retired column.
 
 ## Export a Record to PDF
 
@@ -158,9 +166,11 @@ Sections use the same recovery principle: deleting one adds a deletion timestamp
 
 ## Backups
 
-Use `Backup` to export or import a JSON snapshot of the notebook. This is useful for manual snapshots or moving local data into the hosted notebook.
+Sync and wait for confirmation before exporting. Use **Backup → Full backup** to save an unencrypted .znb archive of the records on this device and their referenced original attachments. Store it privately outside shared source folders. A warning identifies any externally hosted media. These URLs remain links and may stop working. The archive excludes unreferenced files, server configuration and Drive version history.
 
-In Drive mode, uploaded media files, surgery cards, collection photos, and histology slides stay in Drive. The backup stores references to those files. Surgery metadata and inflammation assessments are included in the JSON backup and restored on import.
+**Restore full** checks the archive and replaces this browser’s local notebook after confirmation. Originals are available offline. The shared notebook stays unchanged. Download any new local work before reconnecting to Drive. Never clear browser storage to resolve a pending save.
+
+**Export JSON** saves a smaller snapshot with references to Drive files. **Import JSON** restores the text and structure locally. It cannot supply missing original files. Both restore methods check for pending edits first.
 
 ## Collaboration Tips
 

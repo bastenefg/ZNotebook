@@ -163,6 +163,34 @@
     });
   }
 
+  function getDraft(db, key) {
+    requireString(key, "key");
+    return transaction(db, [DRAFTS], "readonly", (tx, done, guard) => {
+      const request = tx.objectStore(DRAFTS).get(key);
+      request.onsuccess = guard(() => done(request.result || null));
+    });
+  }
+
+  // Replace inline bytes only after their attachment upload succeeds. A later
+  // keystroke wins, including one committed while media was being transferred.
+  function externalizeDraft(db, { key, revision, record }) {
+    validateRecord(record);
+    const captured = copyJson(record);
+    return transaction(db, [DRAFTS, RECORDS], "readwrite", (tx, done, guard) => {
+      const store = tx.objectStore(DRAFTS);
+      const request = store.get(key);
+      request.onsuccess = guard(() => {
+        const draft = request.result;
+        if (!draft || draft.revision !== revision || draft.needsReview) return done(null);
+        draft.record = captured;
+        validateDraft(draft);
+        store.put(draft);
+        tx.objectStore(RECORDS).put(captured);
+        done(draft);
+      });
+    });
+  }
+
   async function markDraftAttempt(db, { key, revision }) {
     requireString(key, "key");
     requireString(revision, "revision");
@@ -183,7 +211,7 @@
     });
   }
 
-  async function acknowledgeDraft(db, { key, revision, modifiedTime, remoteRevision }) {
+  async function acknowledgeDraft(db, { key, revision, modifiedTime, remoteRevision, fileId, version }) {
     requireString(key, "key");
     requireString(revision, "revision");
     requireString(modifiedTime, "modifiedTime", true);
@@ -220,6 +248,10 @@
           metaRequest.onsuccess = guard(() => {
             const recordMeta = metaRequest.result?.recordMeta || {};
             const updatedMeta = { ...(recordMeta[recordId] || {}) };
+            if (fileId) updatedMeta.fileId = fileId;
+            // Never combine an old cache validator with a new write baseline.
+            if (version) updatedMeta.version = String(version);
+            else delete updatedMeta.version;
             if (modifiedTime) updatedMeta.modifiedTime = modifiedTime;
             if (remoteRevision !== undefined) updatedMeta.revision = remoteRevision;
             if (typeof acknowledgedBaseRevision === "string" && remoteRevision !== undefined) {
@@ -234,7 +266,7 @@
               value: updatedMeta,
               configurable: true, enumerable: true, writable: true,
             });
-            metadata.put({ backendUrl, recordMeta });
+            metadata.put({ ...metaRequest.result, backendUrl, recordMeta });
           });
         }
       });
@@ -249,12 +281,19 @@
     });
   }
 
+  function getSyncManifest(db, backendUrl) {
+    return transaction(db, [META], "readonly", (tx, done, guard) => {
+      const request = tx.objectStore(META).get(backendUrl);
+      request.onsuccess = guard(() => done(request.result?.syncProtocol === 1 ? request.result.recordMeta : null));
+    });
+  }
+
   async function retireDraft(db, { key, revision }) {
     requireString(key, "key");
     requireString(revision, "revision");
     // A recovered copy is not a server acknowledgement for the original. Only
     // retire the copied revision, without adopting a baseline for later typing.
-    return transaction(db, [DRAFTS], "readwrite", (tx, done, guard) => {
+    return transaction(db, [DRAFTS, META, RECORDS], "readwrite", (tx, done, guard) => {
       const store = tx.objectStore(DRAFTS);
       const request = store.get(key);
       request.onsuccess = guard(() => {
@@ -262,6 +301,16 @@
         if (draft) validateDraft(draft);
         if (draft?.revision === revision) {
           store.delete(key);
+          // We have a durable recovered copy. The original cache entry still
+          // contains the losing draft, so it cannot represent the Drive version.
+          const metaStore = tx.objectStore(META);
+          const metadata = metaStore.get(draft.backendUrl);
+          metadata.onsuccess = guard(() => {
+            if (metadata.result?.syncProtocol !== 1) return;
+            tx.objectStore(RECORDS).delete(draft.recordId);
+            delete metadata.result.recordMeta[draft.recordId];
+            metaStore.put(metadata.result);
+          });
           done(null);
         } else {
           done(draft || null);
@@ -290,7 +339,7 @@
     });
   }
 
-  async function mergeSnapshot(db, { backendUrl, records, recordMeta = {} }) {
+  async function mergeSnapshot(db, { backendUrl, records, recordMeta = {}, syncProtocol, incremental = false, removedRecordIds = [], previousMeta }) {
     requireString(backendUrl, "backendUrl");
     if (!Array.isArray(records)) throw new TypeError("Snapshot records must be an array.");
     if (!recordMeta || typeof recordMeta !== "object" || Array.isArray(recordMeta)) {
@@ -298,10 +347,17 @@
     }
     const capturedRecords = copyJson(records);
     const capturedMeta = copyJson(recordMeta);
+    const removed = new Set(removedRecordIds);
+    if (incremental && (syncProtocol !== 1 || !previousMeta || !Array.isArray(removedRecordIds))) {
+      throw new Error("Missing incremental sync baseline.");
+    }
     const remote = new Map();
     capturedRecords.forEach((record) => {
       validateRecord(record);
       if (remote.has(record.id)) throw new TypeError("Snapshot contains duplicate record IDs.");
+      if (incremental && (removed.has(record.id) || !Object.hasOwn(capturedMeta, record.id) || !capturedMeta[record.id]?.revision)) {
+        throw new Error("Ambiguous record change. A full sync is needed.");
+      }
       remote.set(record.id, record);
     });
     Object.values(capturedMeta).forEach((meta) => {
@@ -312,6 +368,15 @@
       if (meta.revision !== undefined) requireString(meta.revision, "revision");
       if (meta.legacyRevision !== undefined) requireString(meta.legacyRevision, "legacyRevision");
     });
+    if (incremental) {
+      if (Object.keys(capturedMeta).some(id => !remote.has(id))) throw new Error("Missing record in sync.");
+      for (const id of removed) requireString(id, "removed record ID");
+      for (const [id, meta] of Object.entries(previousMeta)) {
+        if (!removed.has(id) && !remote.has(id)) {
+          Object.defineProperty(capturedMeta, id, { value: copyJson(meta), enumerable: true });
+        }
+      }
+    }
 
     return transaction(db, [RECORDS, DRAFTS, META], "readwrite", (tx, done, guard) => {
       const draftStore = tx.objectStore(DRAFTS);
@@ -321,6 +386,12 @@
         const merged = new Map(remote);
         request.result.filter((draft) => draft.backendUrl === backendUrl).forEach((draft) => {
           validateDraft(draft);
+          // An edit staged while an incremental request was in flight has
+          // neither a changed nor a removed remote record. Keep it untouched.
+          if (incremental && !remote.has(draft.recordId) && !removed.has(draft.recordId)) {
+            drafts.push(draft);
+            return;
+          }
           const saved = remote.get(draft.recordId);
           if (saved && recordsEqual(saved, draft.record)) {
             // Covers a successful server save whose response was lost. We read
@@ -393,13 +464,27 @@
         });
         const appliedRecords = Array.from(merged.values());
         const store = tx.objectStore(RECORDS);
-        store.clear();
+        if (incremental) {
+          for (const id of removed) if (!merged.has(id)) store.delete(id);
+        } else {
+          store.clear();
+          // The cache of record bodies is shared across workspace URLs.
+          // Other workspaces still need their baselines for pending edits.
+          const metaStore = tx.objectStore(META);
+          const scan = metaStore.openCursor();
+          scan.onsuccess = guard(() => {
+            const cursor = scan.result;
+            if (!cursor) return;
+            if (cursor.key !== backendUrl && cursor.value.syncProtocol) cursor.update({ ...cursor.value, syncProtocol: 0 });
+            cursor.continue();
+          });
+        }
         appliedRecords.forEach((record) => store.put(record));
-        tx.objectStore(META).put({ backendUrl, recordMeta: capturedMeta });
+        tx.objectStore(META).put({ backendUrl, recordMeta: capturedMeta, syncProtocol: syncProtocol === 1 ? 1 : 0 });
         done({ records: appliedRecords, drafts, recordMeta: capturedMeta });
       });
     });
   }
 
-  return { stageDraft, getDrafts, markDraftAttempt, acknowledgeDraft, retireDraft, updateDraftReview, getWorkspaceMeta, mergeSnapshot, recordsEqual };
+  return { stageDraft, getDraft, getDrafts, externalizeDraft, markDraftAttempt, acknowledgeDraft, retireDraft, updateDraftReview, getWorkspaceMeta, getSyncManifest, mergeSnapshot, recordsEqual };
 });

@@ -18,12 +18,24 @@ const metadata = (id, version = "1", modifiedDate = `time-${id}`) => ({
   id, title: `${id}.json`, mimeType: "application/json", parents: [{ id: "records" }],
   etag: `"${id}-${version}"`, version, headRevisionId: `${id}-revision-${version}`, modifiedDate,
 });
+const configMetadata = { ...metadata("config"), title: "definitely-not-notion.config.json", parents: [{ id: "root" }] };
 function mockVersionedReads(server, getMetadata = metadata) {
   server.driveReadVersionedJson = async (id) => {
-    const captured = getMetadata(id);
+    const captured = id === "config" ? configMetadata : getMetadata(id);
     return { data: await server.driveReadJson(id), metadata: captured };
   };
 }
+
+test("import exposes the CLI helpers without starting the API", () => {
+  const { server } = createServer();
+  for (const name of [
+    "driveReadVersionedJson", "driveEnsureFolder", "driveCreateBinary", "driveFindChild", "driveFetch",
+    "driveConditionalUpdateJson", "assertRecordLocation", "readConfig", "recordMetadata", "readWorkspace",
+  ]) {
+    assert.equal(typeof server.module.exports[name], "function", name);
+    assert.equal(server.module.exports[name], server[name]);
+  }
+});
 
 test("GET /workspace loads an existing notebook using only Drive reads", async () => {
   const { server, routes } = createServer();
@@ -37,6 +49,8 @@ test("GET /workspace loads an existing notebook using only Drive reads", async (
       data = parsed.pathname.endsWith("/config") ? { taxonomy: { saved: true } } : { id: "a", text: "Saved data" };
     } else if (parsed.pathname === "/drive/v2/files/a") {
       data = metadata("a", "1", "saved-time");
+    } else if (parsed.pathname === "/drive/v2/files/config") {
+      data = configMetadata;
     } else {
       const query = parsed.searchParams.get("q");
       if (query.includes("name = 'records'")) data = { files: [{ id: "records" }] };
@@ -50,11 +64,12 @@ test("GET /workspace loads an existing notebook using only Drive reads", async (
     routes.get("GET /workspace")({}, { json: resolve }, reject);
   });
   assert.deepEqual(plain(snapshot), {
-    recordWriteProtocol: 2,
+    recordWriteProtocol: 2, configWriteProtocol: 1, syncProtocol: 1, assetThumbnails: true,
+    configRevision: server.recordMetadata(configMetadata).revision,
     taxonomy: { saved: true }, records: [{ id: "a", text: "Saved data" }],
     recordMeta: { a: plain(server.recordMetadata(metadata("a", "1", "saved-time"))) },
   });
-  assert.equal(requests.length, 7);
+  assert.equal(requests.length, 8);
   assert.ok(requests.every((request) => request.method === "GET"));
 });
 
@@ -130,7 +145,7 @@ test("record bodies without a revision are never cached, and invalid records are
     { id: "a", name: "a.json" }, { id: "broken", name: "broken.json" }, { id: "asset", name: "image.png" },
   ];
   server.driveReadJson = async (id) => {
-    if (id === "config") return {};
+    if (id === "config") return { taxonomy: {} };
     recordReads += 1;
     return id === "a" ? { id: "a" } : {};
   };
@@ -165,11 +180,11 @@ test("a failed record download rejects the whole snapshot instead of returning p
   ];
   server.driveReadJson = async (id) => {
     if (id === "b") throw new Error("Drive unavailable");
-    return id === "config" ? {} : { id };
+    return id === "config" ? { taxonomy: {} } : { id };
   };
   mockVersionedReads(server);
   await assert.rejects(server.readWorkspace(workspace), /Drive unavailable/);
-  server.driveReadJson = async (id) => id === "config" ? {} : { id };
+  server.driveReadJson = async (id) => id === "config" ? { taxonomy: {} } : { id };
   assert.deepEqual(plain((await server.readWorkspace(workspace)).records), [{ id: "a" }, { id: "b" }]);
 });
 

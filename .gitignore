@@ -11,6 +11,7 @@ dist/
 surgeries-active-*.csv
 surgeries-collected-*.csv
 *-full-backup-*.zip
+*-full-backup-*.znb
 *-full-backup-*.zip.part*
 *-backup-[0-9]*/
 backup-transfer-manifest.json

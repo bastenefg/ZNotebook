@@ -188,11 +188,17 @@ Record the returned `fileId` as the backend environment variable `RECORD_ID_REGI
 
 Deploy Cloud Run with the current credentials, allowlist, Drive folder and other settings preserved, adding only this variable with `--update-env-vars`. Stage and check the new revision before sending it traffic. `/health` must report `recordWriteProtocol:2` and `recordCreationConfigured:true`; the latter means an ID is configured, not that the registry's contents have been verified. Verify the new registry separately. A missing/invalid registry stops new record creation and preserves client drafts; it never falls back to unsafe creation. Records already on Drive can still use conditional updates.
 
-The frontend refuses record uploads when `/workspace` does not advertise protocol 2. The backend rejects older/unversioned and forced record writes. Old pending drafts without strong revision tokens may require `Review drafts` after upgrade, even when timestamps match. Coordinate settings/section edits separately: `/config` has not yet received the concurrent-write protection in this release.
+The frontend refuses record uploads when `/workspace` does not advertise protocol 2. The backend rejects older/unversioned and forced record writes. Old pending drafts without strong revision tokens may require `Review drafts` after upgrade, even when timestamps match. The later settings release also requires a current revision for configuration writes.
 
 Do not roll back to the old unconditional-write backend while editors are active. Pause writes and drain requests before any rollback; preserve the registry, pending browser drafts and all existing Drive files. Validation should use isolated test records, never overwrite a real experiment as a smoke test.
 
 The November 3 sync correction upgrades the backend that introduced conditional record writes; both versions enforce conditional writes, so that follow-up does not require the original unconditional-writer pause. Deploy the backend first with all existing settings and registry preserved, verify `/health` reports `recordRevisionFormat:3`, then publish the frontend. Have users reload without clearing browser data. No records are migrated. Numeric Drive versions can advance without a content change, so the corrected baseline uses the file ID, ETag and immutable content revision. Old pending drafts migrate only when their full legacy baseline is still confirmed; otherwise they remain preserved for review.
+
+## Project and attachment release
+
+Keep the current notebook root, registry, service account, credentials and allowlist. Verify a private full-folder backup before maintenance. Publish the backend first with zero traffic, verify its tagged health endpoint, then switch traffic after the checks pass. Check syncProtocol 1, configWriteProtocol 1, assetThumbnails true, recordWriteProtocol 2 and recordCreationConfigured true. Publish index.html, every referenced script and both stylesheets together. Have editors save their work and reload without clearing local data. Outdated clients can no longer submit unconditional section changes.
+
+The .znb archive is for local recovery and includes referenced originals. Keep independent folder backups with the configuration, registry and unreferenced assets. For a rollback keep the revision-protected backend, storage, originals and registry intact. An older browser release using an earlier database version cannot open an upgraded local database. Use a compatible forward fix to protect unsynced edits.
 
 ## Recovery and Deletion Policy
 

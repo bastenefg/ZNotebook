@@ -26,7 +26,7 @@ Both surgery views can be sorted by performed date, termination date, or endpoin
 
 Antibody records use `recordType: "antibody"` and `sectionId: "__antibodies__"`. They store the target/name, manufacturer, catalog number, host, reactive species, clone, lot, storage location, product URL, and notes. Their `protocols` array holds separate IHC or IF conditions: tissue/preparation, working dilution or concentration (including units), antigen retrieval, incubation, validation status, and notes. They share the existing record persistence, Drive revision protection, soft deletion, backup, and recovery flows without a database or backend migration. Product links accept only HTTP(S); stored conditions are user-entered and never inferred from a product code.
 
-Built-in field names can be renamed through `Edit labels`. New sections can be created with `Add section`, and each section can choose its starting columns. Section titles can be renamed from their header controls. Columns can be added from the section header and removed from the table header hover control.
+Built-in field names can be renamed through `Edit labels`. New sections can be created with `Add section`, and each section can choose its starting columns. Section titles can be renamed from their header controls. Use Fields to hide, show, rename and reorder columns while preserving their IDs and stored values.
 
 ## Hosting path
 
@@ -40,7 +40,7 @@ For a hosted shared notebook, put the Google OAuth Client ID and Cloud Run backe
 
 Use `SETUP_CHECKLIST.md` for a step-by-step rollout checklist. The hosted `privacy.html` page can be used on the Google OAuth consent screen if Google asks for a privacy policy URL.
 
-The `Backup` button exports/imports a JSON snapshot for local fallback or manual transfer. Drive-mode media files remain in Google Drive; the backup stores their Drive references.
+The Backup menu offers an offline .znb archive with SHA-256 checksums and an optional JSON snapshot with links. Restores are browser-local. The full archive includes original referenced attachments and warns about external links. Store private archives outside the repository.
 
 Individual records have an `Export` button that opens a simple report view and the browser print dialog, which can be saved as PDF.
 
@@ -62,7 +62,7 @@ The frontend starts loading Google sign-in and warming the backend when opened, 
 
 ## Record save protection
 
-Record edits commit to IndexedDB together with a persistent pending-write entry before a network save starts. Navigation waits for local transactions, while network uploads are debounced and serialized. Only an acknowledgement for the saved revision can clear its pending entry. Browser database version 3 preserves all version 2 records/drafts and closes older database connections. Upgrades from version 1 retain cached records as review drafts until an identical Drive copy is found or the user recovers them separately.
+Record edits commit to IndexedDB together with a persistent pending-write entry before a network save starts. Navigation waits for local transactions, while network uploads are debounced and serialized. Only an acknowledgement for the saved revision can clear its pending entry. Browser database version 4 adds a separate store for offline attachments while retaining existing records, drafts and workspace metadata. Upgrades from version 1 retain cached records as review drafts until an identical Drive copy is found or the user recovers them separately.
 
 Reconnect merges the remote snapshot with pending edits. Different remote versions require review, and neither client nor backend permits forced record overwrites. Legacy pending drafts without a strong revision token also require review: a matching timestamp alone does not prove their baseline is unchanged. Recovery can download record JSON or create a separate recovered record while preserving the original Drive record. These downloads contain media references, not an independent attachment backup.
 
@@ -72,9 +72,15 @@ Write baselines identify the physical file, ETag, and immutable content revision
 
 An app-wide Web Lock permits one editable tab in each browser storage area; other tabs remain read-only until they acquire ownership and reload the saved cache. Browsers without Web Locks remain read-only. Different users/devices can edit independently; the backend sends Drive's observed ETag with a resumable conditional update. Only a writer whose version still matches can commit, including when requests reach different server instances. The losing draft remains on its device for review. A separate private registry reserves a single generated Drive file ID for each new logical record, preventing duplicate creates during retries/races. Existing record IDs and attachment locations stay unchanged.
 
-This protects record edits, including submitted surgery changes. Configuration/section saves still need their separate durability and concurrent-edit update. Direct raw Drive writes by older software can also bypass the application's protection, so use the coordinated rollout in `ADMIN_GUIDE.md`. Local drafts depend on this browser's storage: clearing it, losing the device, or killing the browser before a transaction commits can still lose work. Independent backups remain necessary. No research-file migration, bulk rewrite, or attachment deletion is part of this change.
+Shared settings now use revision-checked writes and a per-workspace local recovery queue. A conflicting settings change is kept for review. Direct raw Drive writes by older software can also bypass the application's protection, so use the coordinated rollout in `ADMIN_GUIDE.md`. Local drafts depend on this browser's storage: clearing it, losing the device, or killing the browser before a transaction commits can still lose work. Independent backups remain necessary. No research-file migration, bulk rewrite, or attachment deletion is part of this change.
 
 Implementation references: [Drive v2 File revisions and ETags](https://developers.google.com/workspace/drive/api/reference/rest/v2/files), [revision-pinned downloads](https://developers.google.com/workspace/drive/api/reference/rest/v2/files/get), [resumable update](https://developers.google.com/workspace/drive/api/reference/rest/v2/files/update), [Google Chromium conditional-upload tests](https://chromium.googlesource.com/chromium/src/google_apis/+/9c91d8c99d9383b0cae9ab6a5c540b1d18158386/drive/drive_api_requests_unittest.cc), and [pre-generated file IDs](https://developers.google.com/workspace/drive/api/guides/create-file). The actual provider contract was additionally verified with synthetic files outside the research folder; a fabricated malformed ETag returned 500 without changing bytes, whereas real stale tags and the losing concurrent writer returned 412. Generic 500 errors remain failures, not successful saves or assumed conflicts.
+
+## Project navigation and synchronization
+
+Project names and relatedRecordIds are optional across all record types. The Dashboard summarizes the selected project and links to recent activity. Unassigned records keep their original section ID until a user reassigns them. Full sync establishes a baseline. Subsequent POST /workspace/changes requests compare cached Drive metadata, return changes and explicit removals, and read pending draft IDs again even when the cache appears current. The browser applies changes and draft reconciliation in one transaction.
+
+The frontend uses deferred scripts so opening index.html directly still works. The entry point app.js handles startup, routing, the editor lease and connection lifecycle. The notebook tables, rich text, surgery workflow and antibody library are in sections.js, editor.js, surgeries.js and antibodies.js. navigation.js owns project filters, links, field management and reporting. record-index.js owns section and search caches. workspace-sync.js manages revision checks for settings and requests incremental snapshots. persistence.js handles transactional drafts. media.js and backup.js manage attachments and offline archives.
 
 ## Regression checks
 
@@ -102,5 +108,7 @@ Run `node tests/automatic-sync-browser.cjs` for interrupted-upload retries, phon
 Run `node tests/antibodies-browser.cjs` with the same Playwright setup for IHC/IF creation, editing, product-code search, protocol filters, copy, reload, backup normalization, soft delete/restore, read-only browsing, interrupted uploads, and desktop/mobile layout. It uses synthetic records and intercepts all network requests.
 
 Run `node tests/surgeries-browser.cjs` with the same Playwright setup for surgery metadata creation/editing, age and date validation, inflammation assessment, histology upload/download, endpoint boundaries and sorting, reload and backup normalization, CSV export, and desktop/mobile layout. It also uses synthetic records and intercepts all network requests.
+
+Run `node tests/navigation-browser.cjs` and `node tests/media-backup-browser.cjs` for section recovery, project filters, links, delayed uploads, thumbnail reuse and offline archive integrity.
 
 The opt-in `backend/tools/probe-drive-conditional-write.js --allow-create-isolated-test-data` is different: it uses the supplied owner OAuth environment credentials to create a new synthetic folder/file outside the research folder, tests real conditional writes and generated-ID retries, and retains the synthetic artifacts. It accepts no existing destination/file IDs and performs no deletes. Never run it as part of ordinary unit tests or point it at research files.

@@ -35,7 +35,7 @@ async function fixture(browser, { noLocks = false, pending = [], automatic = fal
       const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (name === "blank.html") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Isolated setup</title>" });
       if (name === "config.js") return route.fulfill({ contentType: "application/javascript", body: `window.DEFINITELY_NOT_NOTION_CONFIG = ${JSON.stringify({ googleClientId: "synthetic-client", backendUrl: backend })};` });
-      if (["index.html", "app.js", "persistence.js", "styles.css"].includes(name)) {
+      if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css"].includes(name)) {
         const body = fs.readFileSync(path.join(root, name), "utf8").replace(/<link rel="preconnect"[^>]*>/g, "");
         return route.fulfill({ body, contentType: name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : "text/html" });
       }
@@ -203,8 +203,8 @@ async function edit(page, value) {
       const env = await fixture(browser, { pending: [pending] });
       const owner = await env.page();
       const other = await env.page();
-      assert.equal(await owner.evaluate(() => db.version), 3);
-      assert.equal(await other.evaluate(() => db.version), 3);
+      assert.equal(await owner.evaluate(() => db.version), 4);
+      assert.equal(await other.evaluate(() => db.version), 4);
       assert.deepEqual((await localState(other)).drafts, [pending], "v2 migration must not change or delete pending drafts");
       await env.finish();
       console.log("PASS database v2 upgrade preserves existing pending revision and review metadata exactly");

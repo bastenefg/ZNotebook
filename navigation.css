@@ -1,0 +1,112 @@
+/* Section browsing, shared project fields, and the printable dashboard. */
+[data-config-feedback]:not(.is-active) { display: none; }
+.zn-notebook .filters { flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+.zn-project-filter, .zn-picker { width: auto; min-width: 160px; max-width: 210px; }
+.zn-picker { display: none; }
+.zn-workspace { display: grid; grid-template-columns: minmax(165px, 17%) minmax(0, 1fr); gap: 22px; }
+.zn-workspace aside { align-self: start; position: sticky; top: 88px; max-height: calc(100vh - 106px); overflow-y: auto; }
+.zn-workspace aside p { padding: 4px 10px 7px; color: var(--muted); font-size: 11px; letter-spacing: 1px; }
+.zn-workspace nav { display: grid; gap: 3px; }
+.zn-workspace nav button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left;
+  padding: 10px; background: transparent; border: 0; border-radius: 7px; color: var(--ink);
+  overflow-wrap: anywhere; font-size: 14px; line-height: 1.35;
+}
+.zn-workspace nav button:hover { background: var(--surface-strong); }
+.zn-workspace nav button:focus-visible { outline-offset: -3px; }
+.zn-workspace nav button span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.zn-workspace nav button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; }
+.zn-count, .zn-help { line-height: 1.45; color: var(--muted); font-size: 13px; }
+.zn-count { margin: 0 0 13px; font-weight: 600; }
+.zn-group, .zn-results, .zn-notebook .section-block { min-width: 0; }
+.zn-notebook .sections-stack { grid-template-columns: minmax(0, 1fr); }
+.zn-notebook .section-block { grid-template-columns: minmax(0, 1fr); }
+.zn-notebook .section-actions { gap: 4px; }
+.zn-notebook .section-actions .btn { padding-inline: 10px; }
+.zn-notebook .experiments-table { min-width: min(790px,100%); }
+.zn-notebook .experiments-table th, .zn-notebook .experiments-table td { padding: 12px 13px; }
+.zn-column { display: inline-flex; gap: 4px; align-items: center; padding: 2px 0; border: 0; background: transparent; font: inherit; color: inherit; text-transform: inherit; text-align: left; }
+.zn-column svg { stroke: currentColor; fill: none; width: 14px; height: 14px; }
+.zn-column:hover { color: var(--accent); }
+.zn-more { display: block; margin: 10px auto 0; }
+.zn-project { display: inline-block; max-width: 100%; width: fit-content; vertical-align: middle; padding: 3px 7px; margin: 2px 6px;
+  background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; font-size: 12px; border-radius: 5px; overflow-wrap: anywhere; }
+.surgery-row-main .zn-project, .antibody-card .zn-project { margin-left: 0; }
+.zn-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 12px 0; min-width: 0; overflow-wrap: anywhere; }
+.zn-fields .field-group { margin: 0; min-width: 0; }
+.zn-fields summary, .zn-unassigned summary { cursor: pointer; font-weight: 600; color: var(--accent-strong); font-size: 14px; padding: 5px 0; }
+.zn-fields [data-link-search] { margin: 4px 0; }
+.zn-links, .zn-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.zn-links:empty { display: none; }
+.zn-reference { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; color: var(--accent-strong); background: var(--surface-muted); font-size: 13px; }
+.zn-reference a { color: inherit; text-underline-offset: 3px; }
+.zn-reference button { flex-shrink: 0; }
+.zn-choices { max-height: 205px; overflow-y: auto; }
+.zn-choices .btn { display: grid; gap: 4px; padding: 7px; justify-content: stretch; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.zn-choices .btn small { color: var(--muted); font-weight: 500; }
+.zn-unassigned { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; padding: 18px; background: var(--warning-soft); overflow-wrap: anywhere; }
+.zn-unassigned p { margin: 5px 0; font-size: 14px; }
+.zn-unassigned form { display: flex; flex-wrap: wrap; min-width: 0; gap: 8px; }
+.zn-unassigned .select { width: auto; max-width: 100%; }
+.zn-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 20px; color: var(--ink); overflow-wrap: anywhere; }
+.zn-dialog::backdrop { background: rgba(23,32,28,.38); backdrop-filter: blur(3px); }
+.zn-field-row { display: grid; align-items: end; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 10px; margin-bottom: 11px; }
+.zn-field-row .field { margin-top: 3px; }
+.zn-field-row .icon-btn, .zn-field-row .filter-toggle { min-height: 40px; }
+.zn-suggestions { display: flex; flex-wrap: wrap; align-items: center; margin-top: 18px; gap: 6px; }
+.zn-dialog [data-fields-message] { color: var(--danger); }
+.zn-dialog .dialog-actions { position: sticky; bottom: -20px; padding-block: 14px; background: var(--surface); border-top: 1px solid var(--border); }
+.zn-report { overflow-wrap: anywhere; }
+.zn-report .panel { padding: 20px; }
+.zn-report h2 { margin: 0 0 12px; font-size: 18px; }
+.zn-breakdowns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.zn-breakdown div { display: grid; grid-template-columns: 1fr minmax(70px, 34%) 35px; gap: 10px; align-items: center; padding: 7px 0; font-size: 14px; }
+.zn-breakdown meter { width: 100%; }
+.zn-breakdown meter::-webkit-meter-optimum-value { background: var(--accent); }
+.zn-breakdown strong { text-align: right; font-variant-numeric: tabular-nums; }
+.zn-recent a, .zn-missing a { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; border-top: 1px solid var(--border); color: var(--accent-strong); text-decoration: none; padding: 11px 0; font-size: 14px; overflow-wrap: anywhere; }
+.zn-recent a:hover, .zn-missing a:hover { text-decoration: underline; }
+.zn-missing a { padding-inline: 14px; }
+.zn-missing a:first-child { border-top: 0; }
+.zn-missing p { padding-inline: 14px; }
+.zn-recent small, .zn-missing small { color: var(--muted); }
+@media (max-width: 1030px) {
+  .zn-workspace { grid-template-columns: minmax(0,1fr); }
+  .zn-workspace aside { display: none; }
+  .zn-picker { display: block; }
+}
+@media (max-width: 760px) {
+  [data-config-feedback].connection-feedback.is-active { grid-template-columns: minmax(0,1fr); }
+  .zn-notebook .filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .zn-notebook .search-control, .zn-notebook .filter-toggle { grid-column: 1 / -1; min-width: 0; }
+  .zn-picker, .zn-project-filter, .antibody-controls .zn-project-filter { max-width: 100%; min-width: 0; width: 100%; }
+  .zn-notebook .section-actions .btn { padding-inline: 7px; }
+  .zn-notebook .section-heading { gap: 7px; }
+  .zn-notebook .section-heading h2 { font-size: 19px; }
+  .zn-notebook .experiments-table td { padding: 0; }
+  .zn-notebook .experiments-table { min-width: 0; }
+  .zn-breakdowns { grid-template-columns: minmax(0,1fr); }
+  .zn-notebook .page-actions, .zn-report .page-actions { gap: 6px; }
+  .zn-notebook .page-actions .btn { font-size: 13px; padding-inline: 8px; }
+  .zn-dialog { padding: 14px; }
+  .zn-field-row { gap: 6px; }
+}
+@media (max-width: 430px) {
+  .zn-report .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .zn-report .metric-label { font-size: 12px; }
+  .zn-notebook .page-actions { justify-content: space-between; }
+  .zn-notebook .page-actions .btn svg, .zn-notebook .section-actions .ghost svg { display: none; }
+  .zn-notebook .page-actions .btn { padding-inline: 6px; }
+  .zn-notebook .filter-toggle { font-size: 12px; min-height: 28px; }
+  .zn-dialog .filter-toggle { font-size: 12px; padding-inline: 0; gap: 4px; }
+  .zn-field-row .field { padding-inline: 6px; }
+}
+@media (pointer: coarse) {
+  .zn-workspace nav button, .zn-picker, .zn-project-filter, .zn-choices button, .zn-field-row .icon-btn { min-height: 44px; }
+  .zn-fields .field, .zn-picker, .zn-project-filter { font-size: 16px; }
+}
+@media print {
+  body:has(.zn-report) #app > :not(.zn-report), .zn-report .page-actions { display: none !important; }
+  .zn-report { width: 100%; padding: 0; }
+  .zn-report .panel { box-shadow: none; break-inside: avoid; }
+}

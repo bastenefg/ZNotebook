@@ -41,7 +41,7 @@ async function user(browser, drive, name) {
     if (url.origin === origin) {
       const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (file === "config.js") return route.fulfill({ contentType: "application/javascript", body: `window.DEFINITELY_NOT_NOTION_CONFIG = ${JSON.stringify({ googleClientId: "synthetic-client", backendUrl: backend })};` });
-      if (["index.html", "app.js", "persistence.js", "styles.css"].includes(file)) {
+      if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css"].includes(file)) {
         const body = fs.readFileSync(path.join(root, file), "utf8").replace(/<link rel="preconnect"[^>]*>/g, "");
         return route.fulfill({ body, contentType: file.endsWith(".js") ? "application/javascript" : file.endsWith(".css") ? "text/css" : "text/html" });
       }
@@ -50,6 +50,7 @@ async function user(browser, drive, name) {
     if (url.origin === backend) {
       if (request.method() === "GET" && url.pathname === "/health") return route.fulfill({ json: { ok: true, recordWriteProtocol: 2 } });
       if (request.method() === "GET" && url.pathname === "/workspace") return route.fulfill({ json: clone(await instance.server.readWorkspace(workspace)) });
+      if (request.method() === "POST" && url.pathname === "/workspace/changes") return route.fulfill({ json: clone(await instance.server.readWorkspace(workspace, request.postDataJSON().recordMeta)) });
       if (request.method() === "PUT" && /^\/records\/[^/]+$/.test(url.pathname)) {
         const payload = request.postDataJSON();
         state.puts.push(payload);
@@ -133,6 +134,9 @@ async function edit(page, html) {
     assert.equal(copy.data.content, edits[loserIndex]);
     assert.deepEqual(copy.data.evidence, record.evidence);
     assert.equal(drive.files.get("physical-record").data.content, edits[winnerIndex], "recovery must not replace the winning original");
+    await loser.page.evaluate(() => syncDriveNow());
+    assert.equal(await loser.page.evaluate(async id => (await getExperiment(id)).content, record.id), edits[winnerIndex],
+      "delta sync after recovery must restore the actual shared original in the local cache");
     for (const id of ["physical-archived", "photo-file", "config"]) {
       assert.deepEqual(drive.snapshot().find(file => file.id === id), before.find(file => file.id === id), `${id} must remain exact`);
     }

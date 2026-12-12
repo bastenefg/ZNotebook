@@ -101,7 +101,7 @@ async function session(browser, { automatic = true, localOnly = false, seedV1, o
       const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (name === "blank.html") await route.fulfill({ body: "<!doctype html><title>Isolated database setup</title>", contentType: "text/html" });
       else if (name === "config.js") await route.fulfill({ contentType: "application/javascript", body: `window.DEFINITELY_NOT_NOTION_CONFIG = ${JSON.stringify(localOnly ? {} : { googleClientId: "test-client", backendUrl: backend })};` });
-      else if (["index.html", "app.js", "persistence.js", "styles.css"].includes(name)) {
+      else if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css"].includes(name)) {
         const body = fs.readFileSync(path.join(root, name), "utf8").replace(/<link rel="preconnect"[^>]*>/g, "");
         await route.fulfill({ body, contentType: name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : "text/html" });
       } else if (name === "favicon.ico") await route.fulfill({ status: 204 });
@@ -386,7 +386,7 @@ async function waitDraft(page, text) {
     {
       const env = await session(browser, { automatic: false, localOnly: true, seedV1: fixture.records });
       const result = await env.page.evaluate(async () => ({ version: db.version, stores: Array.from(db.objectStoreNames), records: await getAllExperiments() }));
-      assert.equal(result.version, 3);
+      assert.equal(result.version, 4);
       assert.ok(result.stores.includes("pendingWrites"));
       assert.deepEqual(result.records.sort((a, b) => a.id.localeCompare(b.id)), clone(fixture.records).sort((a, b) => a.id.localeCompare(b.id)), "the migration retains all v1 records, including archived research");
       assert.equal(env.state.puts.length, 0);

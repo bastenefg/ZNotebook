@@ -95,6 +95,25 @@ test("missing, stale, malformed, wrong-file baselines and force cannot overwrite
   assert.equal(mutationRequests(drive).length, 0);
 });
 
+test("even a fresh revision cannot silently erase projects or links from an older editor", async () => {
+  for (const recordType of ["surgery", "antibody"]) {
+    const drive = fixture();
+    const { server } = instance(drive, "older-editor");
+    const linked = { ...original, recordType, project: "Synthetic project", relatedRecordIds: [archived.id] };
+    const base = token(drive.externalUpdate("physical-a", linked));
+    for (const field of ["project", "relatedRecordIds"]) {
+      const incomplete = { ...linked, title: "Changed title" };
+      delete incomplete[field];
+      await assert.rejects(server.upsertRecord("records", incomplete, base), isConflict);
+    }
+    assert.equal(mutationRequests(drive).length, 0);
+    assert.deepEqual(drive.files.get("physical-a").data, linked);
+    const cleared = { ...linked, project: "", relatedRecordIds: [] };
+    await server.upsertRecord("records", cleared, base);
+    assert.deepEqual(drive.files.get("physical-a").data, cleared);
+  }
+});
+
 test("a metadata-only Drive version advance does not invalidate the returned content baseline", async () => {
   const drive = fixture();
   const before = drive.snapshot();

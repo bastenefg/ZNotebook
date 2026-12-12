@@ -4,7 +4,8 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
+const source = ["record-index.js", "workspace-sync.js", "surgeries.js", "app.js"]
+  .map(name => fs.readFileSync(path.join(__dirname, "..", name), "utf8")).join("\n");
 const startupIndex = source.lastIndexOf("init().catch(");
 assert.ok(startupIndex > 0, "The app startup boundary must be found.");
 const appSource = source.slice(0, startupIndex);

@@ -22,7 +22,7 @@ async function fixture(browser, onPut) {
     if (url.origin === origin) {
       const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (name === "config.js") return route.fulfill({ contentType: "application/javascript", body: `window.DEFINITELY_NOT_NOTION_CONFIG=${JSON.stringify({googleClientId:"synthetic",backendUrl:backend})}` });
-      if (["index.html", "app.js", "persistence.js", "styles.css"].includes(name)) {
+      if (["index.html", "antibodies.js", "surgeries.js", "editor.js", "sections.js", "persistence.js", "record-index.js", "workspace-sync.js", "navigation.js", "media.js", "backup.js", "app.js", "styles.css", "navigation.css"].includes(name)) {
         let body = fs.readFileSync(path.join(root, name), "utf8").replace(/<link rel="preconnect"[^>]*>/g, "");
         // Accelerate only the retry schedule; no request timeout or save code changes.
         if (name === "app.js") body = body.replace("[2000, 5000, 10000, 30000, 60000]", "[60, 120, 240, 480, 960]");
