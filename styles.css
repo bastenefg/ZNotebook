@@ -659,6 +659,11 @@ h1 {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+/* Let the heading move the whole status below the title when space is tight. */
+.pill:is(.surgery-active, .sample-collected, .surgery-deleted) {
+  flex: none;
+  white-space: nowrap;
+}
 .pill::before {
   content: "";
   flex: 0 0 8px;

@@ -122,6 +122,16 @@ async function list(page, view = "active") {
 
 async function layout(page, screenshots, name, dialogSelector = "") {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${name}: document must fit viewport`);
+  const splitStatuses = await page.locator(".surgery-row-heading .pill, .detail-heading-line .pill").evaluateAll(badges =>
+    badges.filter(badge => {
+      const text = document.createRange();
+      text.selectNodeContents(badge);
+      const heading = badge.parentElement.getBoundingClientRect();
+      const bounds = badge.getBoundingClientRect();
+      return getComputedStyle(badge).whiteSpace !== "nowrap" || text.getClientRects().length !== 1 ||
+        bounds.right > heading.right + 1 || bounds.left < heading.left - 1;
+    }).map(badge => badge.textContent));
+  assert.deepEqual(splitStatuses, [], `${name}: surgery statuses must fit on one line within their heading`);
   if (dialogSelector) {
     assert.equal(await page.locator(dialogSelector).evaluate(form => form.scrollWidth <= form.clientWidth + 1), true, `${name}: dialog must fit viewport`);
     await page.locator(dialogSelector).evaluate(form => { form.scrollTop = 0; });
@@ -315,7 +325,7 @@ async function run() {
       assert.deepEqual(await rowIds(), expectedDesc);
       assert.deepEqual(await groupKeys(), [">28", "15-28", "8-14", "0-7", "unknown"]);
       await page.locator("[data-surgery-sort-direction]").click();
-      for (const width of [360, 768, 1280]) {
+      for (const width of [320, 360, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await layout(page, screenshots, `${view}-range-${width}`);
       }
