@@ -4,7 +4,7 @@ function renderLabels(labels, removable) {
     .map(
       (label) => `
         <span class="label-pill">
-          ${escapeHtml(label)}
+          <span>${escapeHtml(label)}</span>
           ${
             removable
               ? `<button type="button" title="Remove ${escapeHtml(

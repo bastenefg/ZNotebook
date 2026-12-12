@@ -69,7 +69,7 @@ function renderColumnHeader(section, column, primary) {
   return `<th class="managed-th ${style}" scope="col">
     <button type="button" class="zn-column" data-action="manage-fields" data-section-id="${escapeHtml(section.id)}"
       data-column-id="${escapeHtml(column.id)}" aria-label="Manage field ${escapeHtml(column.label)}">
-      ${escapeHtml(column.label)} ${ICONS.chevron}
+      <span>${escapeHtml(column.label)}</span> ${ICONS.chevron}
     </button></th>`;
 }
 
@@ -103,14 +103,14 @@ function renderColumnValue(column, experiment) {
   if (column.kind === "builtin") {
     if (column.field === "startDate") return escapeHtml(formatDate(experiment.startDate));
     if (column.field === "status") {
-      return `<span class="pill ${classFor("status", experiment.status)}">${escapeHtml(
+      return `<span class="pill ${classFor("status", experiment.status)}"><span>${escapeHtml(
         taxonomyLabel("statuses", experiment.status),
-      )}</span>`;
+      )}</span></span>`;
     }
     if (column.field === "outcome") {
-      return `<span class="pill ${classFor("outcome", experiment.outcome)}">${escapeHtml(
+      return `<span class="pill ${classFor("outcome", experiment.outcome)}"><span>${escapeHtml(
         taxonomyLabel("outcomes", experiment.outcome),
-      )}</span>`;
+      )}</span></span>`;
     }
     if (column.field === "labels") return renderLabels(experiment.labels || [], false);
   }

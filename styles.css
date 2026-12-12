@@ -217,6 +217,8 @@ textarea:focus-visible,
 .connection-feedback.has-error { color: var(--danger); }
 [data-save-feedback][hidden] { display: none; }
 [data-save-feedback] { flex-wrap: wrap; }
+[data-save-feedback] .connection-copy { flex: 1 1 18rem; }
+.dialog [data-recover-draft] { max-width: 100%; white-space: normal; }
 .connection-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .connection-copy strong, .connection-copy span { display: block; }
 .connection-copy strong { color: var(--ink); }
@@ -648,6 +650,14 @@ h1 {
   font-weight: 600;
   color: var(--danger);
   margin-left: 6px;
+  overflow-wrap: normal;
+}
+
+/* Fixed labels travel with their marker. Only free-form values may need more than one line. */
+.pill, .antibody-validation {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .pill {
@@ -657,12 +667,11 @@ h1 {
   font-weight: 400;
   font-size: 13px;
   line-height: 1.35;
-  overflow-wrap: anywhere;
 }
-/* Let the heading move the whole status below the title when space is tight. */
-.pill:is(.surgery-active, .sample-collected, .surgery-deleted) {
-  flex: none;
-  white-space: nowrap;
+.pill:is(.status-custom, .outcome-custom), .label-pill {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .pill::before {
   content: "";
@@ -1411,6 +1420,7 @@ html:has(.photo-lightbox-backdrop[open]) {
 
 .label-pill button {
   display: grid;
+  flex: none;
   place-items: center;
   width: 16px;
   height: 16px;
@@ -1988,6 +1998,11 @@ html:has(.photo-lightbox-backdrop[open]) {
     padding: 0 4px;
   }
 
+}
+
+@media (min-width: 681px) and (max-width: 960px) {
+  .page-header .page-actions:has(.save-state) { max-width: 54vw; }
+  .page-header .save-state { flex-basis: 100%; text-align: right; }
 }
 
 @media (max-width: 680px) {

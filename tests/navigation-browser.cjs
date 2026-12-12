@@ -20,6 +20,102 @@ async function reveal(control) {
   return control;
 }
 
+async function checkNotebookBadges(page, fits) {
+  const fixture = await page.evaluate(async () => {
+    // Extra fields keep the status, outcome and tag columns under realistic width pressure.
+    const section = { id: "labels", name: "Label checks", columns: [
+      ...defaultColumns(),
+      ...["Batch", "Sample", "Slide"].map(id => ({ id, label: id + " ID", kind: "custom", type: "text" })),
+    ] };
+    const status = "Ready for the next round of team review and sign off";
+    const outcome = "AwaitingExternalVerificationAndFinalConfirmation";
+    const tag = "Notes for a later check by the full review team";
+    const identifier = "Reference" + "0123456789".repeat(5);
+    taxonomy.sections = [section];
+    taxonomy.statuses = [{ value: "review", label: status }];
+    taxonomy.outcomes = [{ value: "verification", label: outcome }];
+    saveTaxonomy();
+    const records = Array.from({ length: Math.max(DEFAULT_STATUSES.length, DEFAULT_OUTCOMES.length) }, (_, i) => ({
+      status: DEFAULT_STATUSES[i % DEFAULT_STATUSES.length].value,
+      outcome: DEFAULT_OUTCOMES[i % DEFAULT_OUTCOMES.length].value,
+      labels: ["Pending", "Completed"],
+    }));
+    records.push({ status: "review", outcome: "verification", labels: [tag, identifier] });
+    await replaceAllExperiments(records.map((fields, i) => createExperiment(section, {
+      ...fields, title: "Review entry " + i, customFields: { Batch: "B-004", Sample: "M-018", Slide: "H-210" },
+    })));
+    await loadExperiments();
+    await route();
+    return { defaults: [...DEFAULT_STATUSES, ...DEFAULT_OUTCOMES].map(option => option.label),
+      columns: section.columns.map(column => column.label), status, outcome, tag, identifier };
+  });
+  const errors = [];
+  for (const width of [1320, 1024, 970, 768, 761, 390, 320]) {
+    await page.setViewportSize({ width, height: 830 });
+    if (width <= 760) {
+      for (const button of await page.locator("[data-row-fields]").all()) {
+        if (await button.getAttribute("aria-expanded") === "false") await button.click();
+      }
+    }
+    await fits(`Notebook badges at ${width}px`);
+    const issues = await page.evaluate(({ defaults, columns, status, outcome, tag, identifier }) => {
+      const problems = [];
+      const checkVisible = (selector, names) => {
+        const nodes = [...document.querySelectorAll(".experiments-table " + selector)].filter(node => node.getClientRects().length);
+        const labels = new Set(nodes.map(node => node.textContent.trim()));
+        for (const name of new Set(names)) if (!labels.has(name)) problems.push(`Missing ${selector}: ${name}`);
+        return nodes;
+      };
+      const headings = checkVisible(".zn-column", innerWidth <= 760 ? ["Status"] : columns);
+      const pills = checkVisible(".pill", [...defaults, "Pending", "Completed", status, outcome]);
+      const tags = checkVisible(".label-pill", ["Pending", "Completed", tag, identifier]);
+      // DOM text alone cannot distinguish "Pending" from "Pendin" and "g" on two lines.
+      const range = document.createRange();
+      const fragments = [];
+      const outside = (rect, box) => rect.left < box.left - 1 || rect.right > box.right + 1 ||
+        rect.top < box.top - 1 || rect.bottom > box.bottom + 1;
+      for (const badge of [...headings, ...pills, ...tags]) {
+        const label = badge.textContent.trim();
+        const cell = badge.closest("th, td").getBoundingClientRect();
+        const box = badge.getBoundingClientRect();
+        if (outside(box, cell)) problems.push(`Badge outside cell: ${label}`);
+        const lines = new Set();
+        const walker = document.createTreeWalker(badge, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (const match of node.data.matchAll(/\S+/g)) {
+            range.setStart(node, match.index);
+            range.setEnd(node, match.index + match[0].length);
+            const rects = [...range.getClientRects()].filter(rect => rect.width > 0);
+            if (!rects.length || rects.some(rect => outside(rect, box) || outside(rect, cell))) {
+              problems.push(`Text clipped or overlapping the next cell: ${label}`);
+            }
+            const tops = new Set();
+            for (const rect of rects) {
+              if (fragments.some(({ owner, bounds }) => owner !== badge &&
+                rect.left < bounds.right - 1 && rect.right > bounds.left + 1 &&
+                rect.top < bounds.bottom - 1 && rect.bottom > bounds.top + 1)) {
+                problems.push(`Overlapping badge text: ${label}`);
+              }
+              fragments.push({ owner: badge, bounds: rect });
+              tops.add(Math.round(rect.top));
+            }
+            // Tokens wider than the cell must be allowed to wrap.
+            if (tops.size > 1 && ![identifier, outcome].includes(match[0])) problems.push(`Split word "${match[0]}" in ${badge.className}`);
+            for (const top of tops) lines.add(top);
+          }
+        }
+        if (innerWidth <= 390 && [status, outcome, tag, identifier].includes(label) && lines.size < 2) {
+          problems.push(`Long mobile badge did not wrap: ${label}`);
+        }
+      }
+      return [...new Set(problems)];
+    }, fixture);
+    errors.push(...issues.map(issue => `${width}px ${issue}`));
+  }
+  assert.deepEqual(errors, [], "Badge words stay intact and fit in their cells");
+  console.log("PASS status, outcome and tag text ranges on desktop, tablet and expanded mobile rows");
+}
+
 async function run() {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE });
   const errors = [];
@@ -272,6 +368,7 @@ async function run() {
     await other.locator("[data-navigation-report]").click();
     await other.locator("[data-project-filter]").selectOption("Maple");
     assert.deepEqual(await other.locator(".metric-value").allTextContents(), ["1", "1", "0", "0"]);
+    await checkNotebookBadges(page, fits);
     assert.deepEqual(errors, []);
     console.log("Navigation screenshots saved to", screenshots);
     console.log("PASS read-only search and project dashboard with editing disabled");

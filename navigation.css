@@ -134,10 +134,17 @@
 .experiment-row { cursor: pointer; }
 .experiment-row:hover, .experiment-row:focus-within { background: var(--surface-muted); }
 .experiment-row.deleted-record { background: var(--danger-soft); }
-.experiments-table .label-pill { border-radius: var(--radius); font-weight: 400; overflow-wrap: anywhere; white-space: normal; }
+.experiments-table .label-pill { border-radius: var(--radius); font-weight: 400; }
 .experiments-table .zn-reveal { display: none; }
 .zn-project { display: inline-block; color: var(--muted); font-weight: 400; font-size: 12px; overflow-wrap: anywhere; }
 @media (min-width: 761px) {
+  /* Size columns by their words. Limit the contribution of unbroken user-entered identifiers. */
+  .experiments-table :is(.zn-extra, .zn-key) { overflow-wrap: break-word; max-width: 20rem; }
+  .experiments-table :is(.pill, .label-pill, .zn-column) > span {
+    min-width: 0;
+    max-width: 14em;
+    overflow-wrap: break-word;
+  }
   .experiments-table :is(.zn-id, .zn-id-heading) { width: 138px; min-width: 100px; }
   .experiments-table .zn-record { width: 31%; min-width: 175px; }
   .experiments-table .zn-extra, .experiments-table .zn-key { min-width: 90px; }
@@ -224,7 +231,8 @@
   .experiments-table, .experiments-table thead, .experiments-table tbody { display: block; }
   .experiments-table tr {
     display: grid;
-    grid-template-columns: minmax(0, 20%) minmax(0, 1fr) minmax(0, 26%) 30px;
+    font-size: 12px;
+    grid-template-columns: 20% minmax(0, 1fr) max(26%, 7.25em) 30px;
     column-gap: 7px;
     padding: 6px 0;
     align-items: center;
